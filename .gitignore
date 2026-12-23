@@ -1,0 +1,11 @@
+node_modules/
+out/
+release/
+.vite/
+*.log
+.DS_Store
+dist/
+.cache/
+.pnpm-store/
+.pnpm-home/
+.smoke-data/

@@ -1,0 +1,17 @@
+appId: com.seaofclouds.app
+productName: seaofclouds
+directories:
+  output: release
+files:
+  - out/**/*
+  - assets/**/*
+asarUnpack:
+  - node_modules/better-sqlite3/**/*
+win:
+  target:
+    - nsis
+  icon: assets/placeholder/icon.png
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true

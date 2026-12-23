@@ -1,0 +1,27 @@
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { AgentsPage } from '../pages/agents/AgentsPage';
+import { CachePage } from '../pages/cache/CachePage';
+import { DemandsPage } from '../pages/demands/DemandsPage';
+import { ProjectsPage } from '../pages/projects/ProjectsPage';
+import { SettingsPage } from '../pages/settings/SettingsPage';
+import { WorkflowPage } from '../pages/workflow/WorkflowPage';
+import { AppShell } from './AppShell';
+
+export function AppRouter() {
+  return (
+    <HashRouter>
+      <Routes>
+        <Route element={<AppShell />}>
+          <Route index element={<Navigate to="/workflow" replace />} />
+          <Route path="workflow" element={<WorkflowPage />} />
+          <Route path="demands" element={<DemandsPage />} />
+          <Route path="projects" element={<ProjectsPage />} />
+          <Route path="agents" element={<AgentsPage />} />
+          <Route path="cache" element={<CachePage />} />
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="*" element={<Navigate to="/workflow" replace />} />
+        </Route>
+      </Routes>
+    </HashRouter>
+  );
+}

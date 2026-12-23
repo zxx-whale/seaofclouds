@@ -1,0 +1,143 @@
+/* Linear palette + semantic tokens. Dark is the primary surface; light is the daylight variant. */
+:root {
+  /* Linear palette (contract §0) */
+  --canvas: #010102;
+  --surface-1: #0f1011;
+  --surface-2: #141516;
+  --surface-3: #18191a;
+  --ink: #f7f8f8;
+  --ink-muted: #d0d6e0;
+  --ink-subtle: #8a8f98;
+  --hairline: #23252a;
+  --hairline-strong: #34343a;
+  --accent: #5e6ad2;
+  --accent-hover: #828fff;
+
+  /* Semantic colors — dark */
+  --bg-canvas: var(--canvas);
+  --bg-surface-1: var(--surface-1);
+  --bg-surface-2: var(--surface-2);
+  --bg-surface-3: var(--surface-3);
+  --bg-surface-4: #191a1b;
+  --border-hairline: var(--hairline);
+  --border-strong: var(--hairline-strong);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-muted);
+  --text-muted: var(--ink-subtle);
+  --text-disabled: #62666d;
+  --accent-pressed: #5e69d1;
+  --accent-text: var(--accent-hover);
+  --on-accent: #ffffff;
+  --accent-hover-bg: #5e69d1;
+  --accent-active-bg: color-mix(in srgb, #5e6ad2 88%, #000);
+  --success: #27a644;
+  --danger: #e5484d;
+  --focus-ring: #828fff;
+  --overlay: rgba(0, 0, 0, 0.6);
+  --segmented-active-bg: #18191a;
+  --highlight-top: rgba(255, 255, 255, 0.12);
+  --shadow-sm: none;
+  --shadow-overlay: none;
+  --selection-bg: rgba(94, 106, 210, 0.35);
+
+  /* Typography */
+  --font-ui: Inter, 'Segoe UI Variable', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Noto Sans SC', ui-monospace, Consolas, monospace;
+  --fs-page: 28px;
+  --fs-section: 20px;
+  --fs-card: 16px;
+  --fs-body: 14px;
+  --fs-caption: 12px;
+  --lh-body: 1.6;
+  --lh-long: 1.6;
+  --lh-list: 1.5;
+  --lh-caption: 1.5;
+  --tracking-page: -0.01em;
+  --tracking-section: 0;
+  --tracking-heading: -0.01em;
+
+  /* Layout */
+  --sidebar-width: 240px;
+  --titlebar-height: 40px;
+  --page-header-height: 56px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-card: 12px;
+  --radius-dialog: 16px;
+
+  /* Motion */
+  --ease-sea: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-enter: 200ms;
+  --dur-exit: 120ms;
+
+  color-scheme: dark;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg-canvas: #fafafa;
+  --bg-surface-1: #ffffff;
+  --bg-surface-2: #f4f4f5;
+  --bg-surface-3: color-mix(in srgb, #171717 6%, #fafafa);
+  --bg-surface-4: color-mix(in srgb, #171717 9%, #fafafa);
+  --border-hairline: color-mix(in srgb, #171717 8%, transparent);
+  --border-strong: color-mix(in srgb, #171717 14%, transparent);
+  --text-primary: #171717;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+  --text-disabled: color-mix(in srgb, #171717 40%, transparent);
+  --accent-pressed: color-mix(in srgb, #5e6ad2 88%, #000);
+  --accent-text: #5e6ad2;
+  --on-accent: #ffffff;
+  --accent-hover-bg: #5e69d1;
+  --accent-active-bg: color-mix(in srgb, #5e6ad2 84%, #000);
+  --success: #15803d;
+  --danger: #dc2626;
+  --focus-ring: #5e69d1;
+  --overlay: rgba(0, 0, 0, 0.32);
+  --segmented-active-bg: #ffffff;
+  --highlight-top: rgba(255, 255, 255, 0.8);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.06);
+  --selection-bg: rgba(94, 106, 210, 0.18);
+  color-scheme: light;
+}
+
+/* Language-dependent line height and heading tracking (plan §8.5) */
+html[lang='zh-CN'] {
+  --tracking-page: -0.01em;
+  --tracking-section: 0;
+  --tracking-heading: -0.01em;
+  --lh-body: 1.6;
+  --lh-long: 1.6;
+  --lh-list: 1.5;
+  --lh-caption: 1.5;
+}
+
+html[lang='en-US'] {
+  --tracking-page: -0.02em;
+  --tracking-section: -0.01em;
+  --tracking-heading: -0.02em;
+  --lh-body: 1.5;
+  --lh-long: 1.5;
+  --lh-list: 1.4;
+  --lh-caption: 1.4;
+}
+
+/* Font size setting affects body/list/log text; headings keep fixed sizes (plan §5.3) */
+html[data-font-size='small'] {
+  --fs-body: 13px;
+}
+
+html[data-font-size='standard'] {
+  --fs-body: 14px;
+}
+
+html[data-font-size='large'] {
+  --fs-body: 16px;
+}

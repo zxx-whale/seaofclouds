@@ -1,0 +1,209 @@
+{
+  "usedBy": "codebuddy (src/renderer M1)",
+  "note": "CodeBuddy 在渲染层用到的全部 i18n key。标有 required: false 的为建议补充项；其余为契约 §2.1 / 方案 §8 已列或直接依赖项。",
+  "keys": {
+    "app.name": {
+      "zh-CN": "云海",
+      "en-US": "Sea of Clouds",
+      "required": true
+    },
+    "nav.workflow": {
+      "zh-CN": "工作流",
+      "en-US": "Workflow",
+      "required": true
+    },
+    "nav.requirements": {
+      "zh-CN": "需求",
+      "en-US": "Requirements",
+      "required": true,
+      "note": "侧边栏「工作流」分组下的第一项 + 工作流页页面标题（方案 §5.2 / §8.5）"
+    },
+    "nav.demands": {
+      "zh-CN": "历史需求",
+      "en-US": "History",
+      "required": true
+    },
+    "nav.groupManage": {
+      "zh-CN": "管理",
+      "en-US": "Manage",
+      "required": true,
+      "note": "侧边栏第二个分组标签（方案 §5.2）"
+    },
+    "nav.projects": {
+      "zh-CN": "项目",
+      "en-US": "Projects",
+      "required": true
+    },
+    "nav.agents": {
+      "zh-CN": "Agent",
+      "en-US": "Agents",
+      "required": true
+    },
+    "nav.settings": {
+      "zh-CN": "设置",
+      "en-US": "Settings",
+      "required": true
+    },
+    "common.loading": {
+      "zh-CN": "加载中",
+      "en-US": "Loading",
+      "required": true
+    },
+    "common.retry": {
+      "zh-CN": "重试",
+      "en-US": "Retry",
+      "required": true
+    },
+    "common.close": {
+      "zh-CN": "关闭",
+      "en-US": "Close",
+      "required": true
+    },
+    "common.cancel": {
+      "zh-CN": "取消",
+      "en-US": "Cancel",
+      "required": true
+    },
+    "common.save": {
+      "zh-CN": "保存",
+      "en-US": "Save",
+      "required": true
+    },
+    "common.confirm": {
+      "zh-CN": "确认",
+      "en-US": "Confirm",
+      "required": true
+    },
+    "settings.appearance.title": {
+      "zh-CN": "外观",
+      "en-US": "Appearance",
+      "required": true
+    },
+    "settings.appearance.theme": {
+      "zh-CN": "主题",
+      "en-US": "Theme",
+      "required": true
+    },
+    "settings.appearance.fontSize": {
+      "zh-CN": "字体大小",
+      "en-US": "Font size",
+      "required": true
+    },
+    "settings.appearance.language": {
+      "zh-CN": "界面语言",
+      "en-US": "Language",
+      "required": true
+    },
+    "settings.appearance.language.system": {
+      "zh-CN": "跟随系统",
+      "en-US": "Follow system",
+      "required": true
+    },
+    "settings.appearance.language.zhCN": {
+      "zh-CN": "简体中文",
+      "en-US": "简体中文",
+      "required": true
+    },
+    "settings.appearance.language.enUS": {
+      "zh-CN": "English",
+      "en-US": "English",
+      "required": true
+    },
+    "settings.appearance.language.current": {
+      "zh-CN": "当前生效：{{locale}}",
+      "en-US": "Active: {{locale}}",
+      "required": true,
+      "note": "方案 §8.5 LanguageSelect 显示当前解析结果"
+    },
+    "settings.appearance.fontSize.small": {
+      "zh-CN": "紧凑",
+      "en-US": "Compact",
+      "required": true
+    },
+    "settings.appearance.fontSize.standard": {
+      "zh-CN": "标准",
+      "en-US": "Standard",
+      "required": true
+    },
+    "settings.appearance.fontSize.large": {
+      "zh-CN": "舒适",
+      "en-US": "Comfortable",
+      "required": true
+    },
+    "theme.light": {
+      "zh-CN": "浅色",
+      "en-US": "Light",
+      "required": true
+    },
+    "theme.dark": {
+      "zh-CN": "深色",
+      "en-US": "Dark",
+      "required": true
+    },
+    "theme.system": {
+      "zh-CN": "跟随系统",
+      "en-US": "Follow system",
+      "required": true
+    },
+    "placeholder.workflow.title": {
+      "zh-CN": "暂无进行中的需求",
+      "en-US": "No active requirements",
+      "required": true
+    },
+    "placeholder.workflow.description": {
+      "zh-CN": "需求提交、方案确认、执行日志与验收流程将在 M3 接入。",
+      "en-US": "Requirement submission, plan approval, run logs, and acceptance will arrive in M3.",
+      "required": true
+    },
+    "placeholder.demands.title": {
+      "zh-CN": "暂无历史需求",
+      "en-US": "No requirement history yet",
+      "required": true
+    },
+    "placeholder.demands.description": {
+      "zh-CN": "完成的需求会归档到这里，可查看方案、验收报告与细节回溯。",
+      "en-US": "Finished requirements will be archived here with plan, acceptance report, and trace.",
+      "required": true
+    },
+    "placeholder.projects.title": {
+      "zh-CN": "暂无受管项目",
+      "en-US": "No projects yet",
+      "required": true
+    },
+    "placeholder.projects.description": {
+      "zh-CN": "添加本地项目文件夹后，即可在下发需求时选择。",
+      "en-US": "Add a local project folder to select it when submitting a requirement.",
+      "required": true
+    },
+    "placeholder.agents.title": {
+      "zh-CN": "暂无可用 Agent",
+      "en-US": "No agents yet",
+      "required": true
+    },
+    "placeholder.agents.description": {
+      "zh-CN": "检测或手动接入本地 CLI Agent 后，可用于生成方案与执行。",
+      "en-US": "Detect or add a local CLI Agent to generate plans and run requirements.",
+      "required": true
+    },
+    "placeholder.cache.title": {
+      "zh-CN": "缓存管理",
+      "en-US": "Cache",
+      "required": true
+    },
+    "placeholder.cache.description": {
+      "zh-CN": "缓存占用统计与清理将在 M7 提供。",
+      "en-US": "Cache usage and cleanup will arrive in M7.",
+      "required": true
+    },
+    "errors.settings.loadFailed": {
+      "zh-CN": "读取设置失败",
+      "en-US": "Failed to load settings",
+      "required": true
+    },
+    "errors.settings.updateFailed": {
+      "zh-CN": "保存设置失败",
+      "en-US": "Failed to update settings",
+      "required": true
+    }
+  }
+}

@@ -1,0 +1,7 @@
+allowBuilds:
+  better-sqlite3: false
+  electron: false
+  electron-winstaller: false
+  esbuild: true
+storeDir: F:\dev\dev_project\seaofclouds\.pnpm-store
+verifyDepsBeforeRun: false
