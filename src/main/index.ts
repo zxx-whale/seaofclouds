@@ -42,11 +42,41 @@ if (!gotLock) {
       }
     })
     if (isSmoke) {
+      let apiReady = false
+      let settingsReady = false
+      const validateRendererBridge = async (): Promise<void> => {
+        try {
+          const result = await window.webContents.executeJavaScript(`(async () => {
+            const bridge = window.api
+            if (!bridge || !bridge.settings || typeof bridge.settings.get !== 'function') {
+              return { api: false, settings: false }
+            }
+            const snapshot = await bridge.settings.get()
+            const valid = Boolean(
+              snapshot &&
+              snapshot.settings &&
+              ['light', 'dark', 'system'].includes(snapshot.settings.theme) &&
+              ['small', 'standard', 'large'].includes(snapshot.settings.fontSize) &&
+              ['system', 'zh-CN', 'en-US'].includes(snapshot.settings.language) &&
+              ['zh-CN', 'en-US'].includes(snapshot.resolvedLocale) &&
+              ['light', 'dark'].includes(snapshot.resolvedTheme),
+            )
+            return { api: true, settings: valid }
+          })()`, true)
+          apiReady = result.api
+          settingsReady = result.settings
+        } catch (error) {
+          console.error('[smoke] renderer validation failed', error)
+        }
+      }
+      window.webContents.once('did-finish-load', () => { void validateRendererBridge() })
       setTimeout(() => {
         const snapshot = settingsService.snapshot()
-        console.log(`[smoke] window=${!window.isDestroyed() ? 1 : 0} tray=${trayCreated ? 1 : 0} db=${database?.open ? 1 : 0} appJson=${snapshot.settings ? 1 : 0}`)
+        const passed = !window.isDestroyed() && trayCreated && Boolean(database?.open) && Boolean(snapshot.settings) && apiReady && settingsReady
+        console.log(`[smoke] window=${!window.isDestroyed() ? 1 : 0} tray=${trayCreated ? 1 : 0} db=${database?.open ? 1 : 0} appJson=${snapshot.settings ? 1 : 0} api=${apiReady ? 1 : 0} settings=${settingsReady ? 1 : 0}`)
+        if (!passed) process.exitCode = 1
         app.quit()
-      }, 600)
+      }, 1200)
     }
   }).catch((error: unknown) => {
     console.error(error)

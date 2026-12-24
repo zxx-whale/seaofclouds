@@ -2,6 +2,16 @@
 
 日期：2026-12-24
 
+## 缺陷修复
+
+- 修复 preload 构建与加载路径。`electron.vite.config.ts` 将 preload 固定为 CJS，产物为 `out/preload/index.cjs`；`src/main/window.ts` 加载同一文件，并保留 `sandbox: true`。
+- smoke 模式改为加载真实 `out/renderer/index.html`，主进程通过 `webContents.executeJavaScript` 校验 `window.api` 与 `window.api.settings.get()` 返回的设置快照。输出扩展为 `[smoke] window=1 tray=1 db=1 appJson=1 api=1 settings=1`，脚本会校验该完整标记。
+- `pnpm typecheck`：通过，退出码 0。
+- `pnpm exec electron-vite build`：通过，退出码 0。已生成 `out/main/index.js`、`out/preload/index.cjs`、`out/renderer/index.html`。
+- `pnpm check:i18n`：通过，退出码 0，41 条未使用 key 警告，未修改 i18n 文件或 key。
+- `pnpm smoke`：退出码 1。当前本机 Electron 已占用单实例锁，日志为 `Lock file can not be created! Error code: 5`。未修改单实例锁逻辑，按验收要求记录该环境限制。
+- 使用临时 Electron 用户目录排除单实例锁后，本机又出现 `Renderer process launch-failed`，主进程输出 `api=0 settings=0`；该次未改动 smoke 或单实例逻辑，仅作为环境限制记录。
+
 ## 改动文件
 
 - 工程配置：`package.json`、`pnpm-lock.yaml`、`.npmrc`、`.gitignore`、`README.md`、`tsconfig.json`、`tsconfig.node.json`、`tsconfig.web.json`、`electron.vite.config.ts`、`electron-builder.yml`

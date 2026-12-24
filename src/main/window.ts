@@ -35,7 +35,7 @@ export function createMainWindow(smoke = false): BrowserWindow {
     title: translate(i18nService.getLocale(), 'app.windowTitle'),
     icon: join(app.getAppPath(), 'assets', 'placeholder', 'icon.png'),
     webPreferences: {
-      preload: join(__dirname, '..', 'preload', 'index.js'),
+      preload: join(__dirname, '..', 'preload', 'index.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -50,7 +50,7 @@ export function createMainWindow(smoke = false): BrowserWindow {
   })
   mainWindow.on('closed', () => { mainWindow = null })
   if (smoke) {
-    void mainWindow.loadURL('data:text/html,<title>seaofclouds smoke</title><body>smoke</body>')
+    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   } else {
     const rendererUrl = process.env.ELECTRON_RENDERER_URL
     if (rendererUrl) void mainWindow.loadURL(rendererUrl)
