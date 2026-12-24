@@ -1,6 +1,6 @@
 import type { AgentCapabilities } from '../../../shared/types'
-
-export type AgentKind = 'claude-code' | 'codex' | 'opencode'
+import type { AgentKind } from '../../../shared/constants'
+export type { AgentKind } from '../../../shared/constants'
 
 export interface AgentProbe {
   kind: AgentKind

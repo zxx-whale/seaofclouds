@@ -7,7 +7,9 @@ import {
   removeAgent,
   setAgentDefault,
   setAgentEnabled,
+  setAgentPermissions,
   testAgent,
+  type AgentCapabilities,
   type AgentDto,
   type AgentTestResult,
 } from '../lib/ipc';
@@ -21,6 +23,7 @@ interface AgentState {
   addManual: (path: string) => Promise<AgentDto>;
   test: (id: string) => Promise<AgentTestResult>;
   setEnabled: (id: string, enabled: boolean) => Promise<AgentDto>;
+  setPermissions: (id: string, permissions: AgentCapabilities) => Promise<AgentDto>;
   setDefault: (id: string) => Promise<AgentDto>;
   remove: (id: string) => Promise<void>;
 }
@@ -85,6 +88,34 @@ export const useAgentStore = create<AgentState>()((set, get) => ({
       return agent;
     } catch (err) {
       set({ error: errorCodeOf(err) });
+      throw err;
+    }
+  },
+
+  setPermissions: async (id, permissions) => {
+    const target = get().agents.find((agent) => agent.id === id);
+    const previousCapabilities = target?.capabilities;
+    set({
+      error: null,
+      agents: get().agents.map((agent) =>
+        agent.id === id ? { ...agent, capabilities: permissions } : agent,
+      ),
+    });
+    try {
+      const agent = await setAgentPermissions(id, permissions);
+      set({
+        agents: get().agents.map((item) => (item.id === id ? agent : item)),
+      });
+      return agent;
+    } catch (err) {
+      set({
+        error: errorCodeOf(err),
+        agents: get().agents.map((item) =>
+          item.id === id && previousCapabilities
+            ? { ...item, capabilities: previousCapabilities }
+            : item,
+        ),
+      });
       throw err;
     }
   },

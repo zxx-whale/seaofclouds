@@ -1,29 +1,26 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
+import { providerSlugSchema, providerTestInputSchema } from '../../shared/schemas'
 import { providerPresets } from '../../shared/providerPresets'
 import type { ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult } from '../../shared/types'
 import { SecretService, maskKey } from './secretService'
+import { ModelRequestError, readModels, requestModels, selectedModels } from './providerModels'
+
+export { extractModels, normalizeModelsUrl } from './providerModels'
+export { providerPresets }
 
 type ProviderRow = { id: string; name: string; kind: string; protocol: string; base_url: string; model: string; enabled: number; env_map_json: string; created_at: string; updated_at: string }
 
-export function normalizeModelsUrl(baseUrl: string): string {
-  const trimmed = baseUrl.trim().replace(/\/+$/, '')
-  return trimmed.endsWith('/models') ? trimmed : `${trimmed}/models`
-}
-
-function safeDetail(value: string): string { return value.replace(/bearer\s+[^\s]+/ig, 'Bearer ****').slice(0, 500) }
-
-async function requestModels(baseUrl: string, apiKey: string): Promise<{ status: number; body: unknown; detail?: string }> {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 15_000)
-  try {
-    const response = await fetch(normalizeModelsUrl(baseUrl), { method: 'GET', headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }, signal: controller.signal })
-    const text = await response.text()
-    let body: unknown = null
-    try { body = text ? JSON.parse(text) : null } catch { body = text }
-    const detail = typeof body === 'object' && body && 'error' in body ? JSON.stringify((body as { error: unknown }).error) : typeof body === 'string' ? body : undefined
-    return { status: response.status, body, detail: detail ? safeDetail(detail) : undefined }
-  } finally { clearTimeout(timer) }
+/** 仅向预设的 HTTPS 服务发送环境凭据，自定义网关须显式提供自己的密钥。 */
+function environmentKey(input: ProviderTestInput): string {
+  const url = new URL(input.baseUrl)
+  if (url.protocol !== 'https:' || url.port) return ''
+  const preset = providerPresets.find((item) => {
+    if (item.protocol !== input.protocol || (input.presetId && item.id !== input.presetId)) return false
+    if (item.id === 'azure') return url.hostname.endsWith('.openai.azure.com')
+    return item.defaultBaseUrl && new URL(item.defaultBaseUrl).origin === url.origin
+  })
+  return preset?.envKey ? process.env[preset.envKey]?.trim() ?? '' : ''
 }
 
 export class ProviderService {
@@ -32,20 +29,45 @@ export class ProviderService {
 
   private toDto(row: ProviderRow): ProviderDto {
     const key = this.secrets.read(row.id)
-    return { id: row.id, name: row.name, kind: row.kind, protocol: row.protocol, baseUrl: row.base_url, model: row.model, enabled: Boolean(row.enabled), hasKey: this.secrets.has(row.id), maskedKey: maskKey(key), createdAt: row.created_at, updatedAt: row.updated_at }
+    const models = readModels(row.model)
+    return {
+      id: row.id, name: row.name, kind: row.kind, protocol: row.protocol, baseUrl: row.base_url,
+      model: models[0] ?? '', models, enabled: Boolean(row.enabled),
+      hasKey: this.secrets.has(row.id), maskedKey: maskKey(key), createdAt: row.created_at, updatedAt: row.updated_at,
+    }
   }
 
-  list(): ProviderDto[] { return (this.db.prepare('SELECT * FROM providers ORDER BY created_at DESC').all() as ProviderRow[]).map((row) => this.toDto(row)) }
+  list(): ProviderDto[] {
+    return (this.db.prepare('SELECT * FROM providers ORDER BY created_at DESC').all() as ProviderRow[]).map((row) => this.toDto(row))
+  }
+
+  envAvailable(keys: string[]): Record<string, boolean> {
+    return Object.fromEntries(keys.map((key) => [key, Boolean(process.env[key]?.trim())]))
+  }
 
   save(input: ProviderInput): ProviderDto {
-    if (input.apiKey && !this.secrets.isAvailable()) throw Object.assign(new Error('secure storage unavailable'), { code: 'secret.unavailable' })
+    const apiKey = input.apiKey?.trim()
+    if (apiKey && !this.secrets.isAvailable()) throw Object.assign(new Error('secure storage unavailable'), { code: 'secret.unavailable' })
     const now = new Date().toISOString()
     const id = input.id ?? randomUUID()
     const existing = this.db.prepare('SELECT * FROM providers WHERE id=?').get(id) as ProviderRow | undefined
-    const row = { id, name: input.name.trim(), kind: input.kind, protocol: input.protocol, base_url: input.baseUrl.trim().replace(/\/+$/, ''), model: input.model?.trim() ?? '', enabled: input.enabled === false ? 0 : 1, env_map_json: JSON.stringify(input.envMap ?? {}), created_at: existing?.created_at ?? now, updated_at: now }
-    if (existing) this.db.prepare(`UPDATE providers SET name=?,kind=?,protocol=?,base_url=?,model=?,enabled=?,env_map_json=?,updated_at=? WHERE id=?`).run(row.name, row.kind, row.protocol, row.base_url, row.model, row.enabled, row.env_map_json, now, id)
-    else this.db.prepare(`INSERT INTO providers(id,name,kind,protocol,base_url,model,enabled,env_map_json,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)`).run(row.id, row.name, row.kind, row.protocol, row.base_url, row.model, row.enabled, row.env_map_json, row.created_at, row.updated_at)
-    if (input.apiKey) this.secrets.save(id, input.apiKey)
+    // 旧 UUID 可继续编辑，新指定的 ID 必须符合 slug 规则。
+    if (input.id !== undefined && !existing) providerSlugSchema.parse(id)
+    const row = {
+      id, name: input.name.trim(), kind: input.kind, protocol: input.protocol,
+      base_url: input.baseUrl.trim().replace(/\/+$/, ''), model: JSON.stringify(selectedModels(input)),
+      enabled: input.enabled === false ? 0 : 1, env_map_json: JSON.stringify(input.envMap ?? {}),
+      created_at: existing?.created_at ?? now, updated_at: now,
+    }
+    // 配置与密文原子更新，避免安全存储写入失败却留下半条配置。
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO providers(id,name,kind,protocol,base_url,model,enabled,env_map_json,created_at,updated_at)
+        VALUES(@id,@name,@kind,@protocol,@base_url,@model,@enabled,@env_map_json,@created_at,@updated_at)
+        ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,protocol=excluded.protocol,
+          base_url=excluded.base_url,model=excluded.model,enabled=excluded.enabled,
+          env_map_json=excluded.env_map_json,updated_at=excluded.updated_at`).run(row)
+      if (apiKey) this.secrets.save(id, apiKey)
+    })()
     return this.toDto(row)
   }
 
@@ -56,50 +78,34 @@ export class ProviderService {
     return { id }
   }
 
-  private resolveInput(input: ProviderTestInput): { baseUrl: string; apiKey: string; model: string } {
-    if (input.providerId && !this.db.prepare('SELECT id FROM providers WHERE id=?').get(input.providerId)) throw Object.assign(new Error('provider not found'), { code: 'provider.notFound' })
-    const apiKey = input.apiKey || (input.providerId ? this.secrets.read(input.providerId) : null) || ''
-    const model = input.model ?? ''
-    if (!input.baseUrl || !/^https?:\/\//i.test(input.baseUrl)) throw Object.assign(new Error('invalid provider URL'), { code: 'provider.testFailed' })
-    return { baseUrl: input.baseUrl, apiKey, model }
+  private async models(input: ProviderTestInput): Promise<string[]> {
+    if (input.providerId && !this.db.prepare('SELECT id FROM providers WHERE id=?').get(input.providerId)) {
+      throw Object.assign(new Error('provider not found'), { code: 'provider.notFound' })
+    }
+    const { baseUrl, protocol } = providerTestInputSchema.parse(input)
+    const key = input.apiKey?.trim() || (input.providerId && this.secrets.read(input.providerId)) || environmentKey(input)
+    return requestModels(baseUrl, protocol, key)
   }
 
   async test(input: ProviderTestInput): Promise<ProviderTestResult> {
     try {
-      const resolved = this.resolveInput(input)
-      const result = await requestModels(resolved.baseUrl, resolved.apiKey)
-      if (result.status < 200 || result.status >= 300) return { ok: false, error: { code: 'provider.testFailed', detail: result.detail ?? `HTTP ${result.status}` } }
-      if (resolved.model) {
-        const models = extractModels(result.body)
-        if (models.length > 0 && !models.includes(resolved.model)) return { ok: false, error: { code: 'provider.testFailed', detail: `Model ${resolved.model} is unavailable` } }
+      const available = await this.models(input)
+      if (available.length && selectedModels(input).some((model) => !available.includes(model))) {
+        return { ok: false, error: { code: 'provider.testFailed', detail: 'Selected model is unavailable' } }
       }
       return { ok: true }
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'provider.notFound') throw error
-      const detail = error instanceof Error ? safeDetail(error.message) : 'request failed'
-      return { ok: false, error: { code: 'provider.testFailed', detail } }
+      return { ok: false, error: { code: 'provider.testFailed', detail: error instanceof ModelRequestError ? error.message : 'Request failed' } }
     }
   }
 
   async fetchModels(input: ProviderTestInput): Promise<string[]> {
     try {
-      const resolved = this.resolveInput(input)
-      const result = await requestModels(resolved.baseUrl, resolved.apiKey)
-      if (result.status < 200 || result.status >= 300) throw Object.assign(new Error(result.detail ?? `HTTP ${result.status}`), { code: 'provider.fetchModelsFailed' })
-      return extractModels(result.body)
+      return await this.models(input)
     } catch (error) {
       if (error && typeof error === 'object' && 'code' in error && error.code === 'provider.notFound') throw error
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'provider.fetchModelsFailed') throw error
-      throw Object.assign(new Error(error instanceof Error ? safeDetail(error.message) : 'request failed'), { code: 'provider.fetchModelsFailed' })
+      throw Object.assign(new Error(error instanceof ModelRequestError ? error.message : 'Request failed'), { code: 'provider.fetchModelsFailed' })
     }
   }
 }
-
-export function extractModels(body: unknown): string[] {
-  if (!body || typeof body !== 'object') return []
-  const data = 'data' in body ? (body as { data: unknown }).data : body
-  if (!Array.isArray(data)) return []
-  return data.map((item) => typeof item === 'string' ? item : item && typeof item === 'object' && 'id' in item ? String((item as { id: unknown }).id) : '').filter(Boolean)
-}
-
-export { providerPresets }

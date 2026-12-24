@@ -1,16 +1,20 @@
 import { execFile } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, join, resolve } from 'node:path'
+import { basename, delimiter, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { AgentCapabilities, AgentDto, AgentTestResult } from '../../shared/types'
-import { claudeCodeAdapter, codexAdapter, openCodeAdapter, type AgentAdapter } from './agentAdapters'
+import { agentPermissionsSchema } from '../../shared/schemas'
+import {
+  claudeCodeAdapter, codexAdapter, openCodeAdapter, dshAdapter, workBuddyAdapter, hermesAdapter,
+  emptyCapabilities, workBuddyPaths, type AgentAdapter,
+} from './agentAdapters'
 
 const execFileAsync = promisify(execFile)
 type AgentRow = { id: string; name: string; kind: string; version: string | null; executable_path: string; capabilities_json: string; enabled: number; is_default: number; last_test_status: 'UNKNOWN' | 'SUCCESS' | 'FAILED' | null; last_test_error: string | null; created_at: string; updated_at: string }
-const adapters: AgentAdapter[] = [claudeCodeAdapter, codexAdapter, openCodeAdapter]
+const adapters: AgentAdapter[] = [claudeCodeAdapter, codexAdapter, openCodeAdapter, dshAdapter, workBuddyAdapter, hermesAdapter]
 
 export function parseAgentCapabilities(help: string): AgentCapabilities {
   return adapters[0].parseCapabilities(help)
@@ -26,44 +30,66 @@ function normalizeExecutablePath(path: string): string {
 }
 
 function candidatePaths(command: string): string[] {
-  const out: string[] = []
-  const pathDirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
-  for (const dir of pathDirs) for (const suffix of process.platform === 'win32' ? ['.cmd', '.exe', ''] : ['']) out.push(join(dir, `${command}${suffix}`))
-  if (process.platform === 'win32') {
-    const appData = process.env.APPDATA
-    if (appData) for (const suffix of ['.cmd', '.exe', '']) out.push(join(appData, 'npm', `${command}${suffix}`))
-  }
-  out.push(join(homedir(), '.local', 'bin', command))
-  return [...new Set(out)]
+  const dirs = (process.env.PATH ?? '').split(delimiter).filter(Boolean)
+  const suffixes = process.platform === 'win32' ? ['.cmd', '.exe', ''] : ['']
+  if (process.platform === 'win32' && process.env.APPDATA) dirs.push(join(process.env.APPDATA, 'npm'))
+  dirs.push(join(homedir(), '.local', 'bin'))
+  const paths = dirs.flatMap((dir) => suffixes.map((suffix) => join(dir, command + suffix)))
+  return command === 'workbuddy' ? workBuddyPaths(paths) : paths
 }
 
 async function resolveExecutable(command: string): Promise<string | null> {
-  for (const path of candidatePaths(command)) if (isExecutable(path)) return normalizeExecutablePath(path)
+  const candidate = candidatePaths(command).find(isExecutable)
+  if (candidate) return normalizeExecutablePath(candidate)
+  if (command === 'workbuddy') return null
   try {
     const resolver = process.platform === 'win32' ? 'where.exe' : 'which'
     const result = await execFileAsync(resolver, [command], { timeout: 3000, windowsHide: true })
-    const path = String(result.stdout).split(/\r?\n/).map((value) => value.trim()).find(Boolean)
-    return path && isExecutable(path) ? normalizeExecutablePath(path) : path ?? null
+    const path = String(result.stdout).split(/\r?\n/).map((value) => value.trim()).find(isExecutable)
+    return path ? normalizeExecutablePath(path) : null
   } catch { return null }
 }
 
-function execProbe(executablePath: string, args: string[], timeout: number, maxBuffer: number) {
-  // Windows npm shims are .cmd/.bat; execFile needs a shell for those only.
-  const shell = process.platform === 'win32' && /\.(cmd|bat)$/i.test(executablePath)
-  return execFileAsync(executablePath, args, { timeout, windowsHide: true, maxBuffer, shell })
+/** 手动选择和旧的 custom 记录也必须识别桌面版，不能将其作为 CLI 执行。 */
+function adapterForPath(path: string): AgentAdapter {
+  const command = basename(path).toLowerCase().replace(/\.(cmd|exe|bat)$/, '')
+  const override = process.env.SOF_WORKBUDDY_PATH
+  if (override && normalizeExecutablePath(override) === normalizeExecutablePath(path)) return workBuddyAdapter
+  return adapters.find((item) => item.commands.includes(command)) ?? {
+    kind: 'custom', name: basename(path), commands: [],
+    parseVersion: (value) => value.trim().split(/\s+/).pop() ?? null,
+    parseCapabilities: emptyCapabilities,
+  }
 }
 
+/** Windows 的 npm 脚本需要 cmd。路径通过变量传入，支持带空格的安装目录。 */
+function execProbe(executablePath: string, flag: '--version' | '--help', maxBuffer: number) {
+  const options = { timeout: 5000, windowsHide: true, maxBuffer }
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(executablePath)) {
+    return execFileAsync(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c', `""%SOF_PROBE_EXE%" ${flag}"`], {
+      ...options, windowsVerbatimArguments: true, env: { ...process.env, SOF_PROBE_EXE: executablePath },
+    })
+  }
+  return execFileAsync(executablePath, [flag], options)
+}
+
+class AgentProbeError extends Error {}
+
 async function probe(adapter: AgentAdapter, executablePath: string): Promise<{ version: string | null; capabilities: AgentCapabilities }> {
+  if (adapter.kind === 'workbuddy') {
+    if (!isExecutable(executablePath)) throw new AgentProbeError('WorkBuddy executable not found')
+    return { version: null, capabilities: emptyCapabilities() }
+  }
   let version = null
   let help = ''
   try {
-    const result = await execProbe(executablePath, ['--version'], 5000, 64 * 1024)
+    const result = await execProbe(executablePath, '--version', 64 * 1024)
     version = adapter.parseVersion(`${result.stdout}\n${result.stderr}`)
-  } catch (error) {
-    throw Object.assign(new Error('agent version probe failed'), { cause: error })
+  } catch {
+    throw new AgentProbeError('agent version probe failed')
   }
   try {
-    const result = await execProbe(executablePath, ['--help'], 5000, 256 * 1024)
+    const result = await execProbe(executablePath, '--help', 256 * 1024)
     help = `${result.stdout}\n${result.stderr}`
   } catch (error) {
     if (error && typeof error === 'object' && 'stdout' in error) help = `${String(error.stdout)}\n${String((error as { stderr?: unknown }).stderr ?? '')}`
@@ -75,28 +101,45 @@ export class AgentRegistry {
   constructor(private readonly db: Database.Database) {}
 
   private toDto(row: AgentRow): AgentDto {
-    let capabilities: AgentCapabilities = { streamingJson: false, structuredOutput: false, readonlyPlan: false, permissionHook: false }
-    try { capabilities = JSON.parse(row.capabilities_json) as AgentCapabilities } catch { /* keep fallback */ }
+    let capabilities = emptyCapabilities()
+    try { capabilities = agentPermissionsSchema.parse(JSON.parse(row.capabilities_json)) } catch { /* 兼容旧空记录 */ }
     return { id: row.id, name: row.name, kind: row.kind, version: row.version, executablePath: row.executable_path, capabilities, enabled: Boolean(row.enabled), isDefault: Boolean(row.is_default), lastTestStatus: row.last_test_status, lastTestError: row.last_test_error, createdAt: row.created_at, updatedAt: row.updated_at }
   }
 
   list(): AgentDto[] { return (this.db.prepare('SELECT * FROM agents ORDER BY is_default DESC, created_at ASC').all() as AgentRow[]).map((row) => this.toDto(row)) }
 
+  private get(id: string): AgentRow {
+    const row = this.db.prepare('SELECT * FROM agents WHERE id=?').get(id) as AgentRow | undefined
+    if (!row) throw Object.assign(new Error('agent not found'), { code: 'agent.notFound' })
+    return row
+  }
+
+  /** 探测权限只在首次插入时使用。重复手选和重检都保留用户保存的权限。 */
+  private async register(adapter: AgentAdapter, path: string): Promise<AgentDto> {
+    const executable = normalizeExecutablePath(path)
+    const result = await probe(adapter, executable)
+    const existing = this.db.prepare('SELECT id FROM agents WHERE executable_path=?').get(executable) as { id: string } | undefined
+    const now = new Date().toISOString()
+    if (existing) {
+      this.db.prepare('UPDATE agents SET version=?, executable_path=?, updated_at=? WHERE id=?')
+        .run(result.version, executable, now, existing.id)
+      return this.toDto(this.get(existing.id))
+    }
+    const anyDefault = this.db.prepare('SELECT id FROM agents WHERE is_default=1 LIMIT 1').get()
+    const id = randomUUID()
+    this.db.prepare(`INSERT INTO agents(id,name,kind,version,executable_path,capabilities_json,enabled,is_default,last_test_status,last_test_error,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,1,?,'UNKNOWN',NULL,?,?)`)
+      .run(id, adapter.name, adapter.kind, result.version, executable, JSON.stringify(result.capabilities), anyDefault ? 0 : 1, now, now)
+    return this.toDto(this.get(id))
+  }
+
   async detect(): Promise<AgentDto[]> {
     for (const adapter of adapters) {
-      const executablePath = await resolveExecutable(adapter.commands[0])
-      if (!executablePath) continue
-      let probeResult: Awaited<ReturnType<typeof probe>>
-      try { probeResult = await probe(adapter, executablePath) } catch { continue }
-      const normalizedExecutablePath = normalizeExecutablePath(executablePath)
-      const existing = this.db.prepare('SELECT * FROM agents WHERE executable_path = ?').get(normalizedExecutablePath) as AgentRow | undefined
-      const now = new Date().toISOString()
-      if (existing) {
-        this.db.prepare('UPDATE agents SET version=?, capabilities_json=?, updated_at=? WHERE id=?').run(probeResult.version, JSON.stringify(probeResult.capabilities), now, existing.id)
-      } else {
-        const anyDefault = this.db.prepare('SELECT id FROM agents WHERE is_default=1 LIMIT 1').get()
-        this.db.prepare(`INSERT INTO agents(id,name,kind,version,executable_path,capabilities_json,enabled,is_default,last_test_status,last_test_error,created_at,updated_at)
-          VALUES(?,?,?,?,?,?,1,?,?,?, ?,?)`).run(randomUUID(), adapter.name, adapter.kind, probeResult.version, normalizedExecutablePath, JSON.stringify(probeResult.capabilities), anyDefault ? 0 : 1, 'UNKNOWN', null, now, now)
+      const path = await resolveExecutable(adapter.commands[0])
+      if (!path) continue
+      try { await this.register(adapter, path) } catch (error) {
+        if (error instanceof AgentProbeError) continue
+        throw error
       }
     }
     return this.list()
@@ -104,39 +147,33 @@ export class AgentRegistry {
 
   async addManual(path: string): Promise<AgentDto> {
     if (!path || !isExecutable(path)) throw Object.assign(new Error('invalid executable'), { code: 'agent.pathInvalid' })
-    const adapter = adapters.find((item) => item.commands.some((command) => path.toLowerCase().endsWith(command.toLowerCase()) || path.toLowerCase().endsWith(`${command}.cmd`) || path.toLowerCase().endsWith(`${command}.exe`))) ?? {
-      kind: 'custom', name: path.split(/[\\/]/).pop() ?? 'Agent', commands: [], parseVersion: (value: string) => value.trim().split(/\s+/).pop() ?? null, parseCapabilities: () => ({ streamingJson: false, structuredOutput: false, readonlyPlan: false, permissionHook: false }),
+    try { return await this.register(adapterForPath(path), path) } catch (error) {
+      if (error instanceof AgentProbeError) throw Object.assign(new Error('agent probe failed'), { code: 'agent.pathInvalid' })
+      throw error
     }
-    let probeResult: Awaited<ReturnType<typeof probe>>
-    try { probeResult = await probe(adapter, path) } catch { throw Object.assign(new Error('agent probe failed'), { code: 'agent.pathInvalid' }) }
-    const normalizedPath = normalizeExecutablePath(path)
-    const existing = this.db.prepare('SELECT * FROM agents WHERE executable_path = ?').get(normalizedPath) as AgentRow | undefined
-    const now = new Date().toISOString()
-    if (existing) {
-      this.db.prepare('UPDATE agents SET version=?, capabilities_json=?, updated_at=? WHERE id=?').run(probeResult.version, JSON.stringify(probeResult.capabilities), now, existing.id)
-      return this.toDto({ ...existing, version: probeResult.version, capabilities_json: JSON.stringify(probeResult.capabilities), updated_at: now })
-    }
-    const anyDefault = this.db.prepare('SELECT id FROM agents WHERE is_default=1 LIMIT 1').get()
-    const id = randomUUID()
-    this.db.prepare(`INSERT INTO agents(id,name,kind,version,executable_path,capabilities_json,enabled,is_default,last_test_status,last_test_error,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,1,?,?,?, ?,?)`).run(id, adapter.name, adapter.kind, probeResult.version, normalizedPath, JSON.stringify(probeResult.capabilities), anyDefault ? 0 : 1, 'UNKNOWN', null, now, now)
-    return this.toDto(this.db.prepare('SELECT * FROM agents WHERE id=?').get(id) as AgentRow)
   }
 
   async test(id: string): Promise<AgentTestResult> {
-    const row = this.db.prepare('SELECT * FROM agents WHERE id=?').get(id) as AgentRow | undefined
-    if (!row) throw Object.assign(new Error('agent not found'), { code: 'agent.notFound' })
-    const adapter = adapters.find((item) => item.kind === row.kind) ?? adapters[0]
+    const row = this.get(id)
+    const adapter = row.kind === 'workbuddy' ? workBuddyAdapter : adapterForPath(row.executable_path)
+    let result: Awaited<ReturnType<typeof probe>>
     try {
-      const result = await probe(adapter, row.executable_path)
-      const now = new Date().toISOString()
-      this.db.prepare('UPDATE agents SET version=?,capabilities_json=?,last_test_status=?,last_test_error=?,updated_at=? WHERE id=?').run(result.version, JSON.stringify(result.capabilities), 'SUCCESS', null, now, id)
-      return { ok: true, version: result.version ?? undefined, capabilities: result.capabilities }
+      result = await probe(adapter, row.executable_path)
     } catch (error) {
       const detail = error instanceof Error ? error.message.slice(0, 300) : 'probe failed'
       this.db.prepare('UPDATE agents SET last_test_status=?,last_test_error=?,updated_at=? WHERE id=?').run('FAILED', detail, new Date().toISOString(), id)
-      return { ok: false, error: { code: 'agent.testFailed', detail, suggestion: 'env' } }
+      return { ok: false, error: { code: 'agent.testFailed', detail, suggestion: isExecutable(row.executable_path) ? 'env' : 'path' } }
     }
+    this.db.prepare("UPDATE agents SET version=?,last_test_status='SUCCESS',last_test_error=NULL,updated_at=? WHERE id=?")
+      .run(result.version, new Date().toISOString(), id)
+    // 测试期间可能有权限开关变动，以完成时的记录为准。
+    return { ok: true, version: result.version ?? undefined, capabilities: this.toDto(this.get(id)).capabilities }
+  }
+
+  setPermissions(id: string, permissions: AgentCapabilities): AgentDto {
+    this.db.prepare('UPDATE agents SET capabilities_json=?,updated_at=? WHERE id=?')
+      .run(JSON.stringify(permissions), new Date().toISOString(), id)
+    return this.toDto(this.get(id))
   }
 
   setEnabled(id: string, enabled: boolean): AgentDto {

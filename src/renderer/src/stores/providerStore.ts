@@ -7,8 +7,8 @@ import {
   saveProvider,
   testProvider,
   type ProviderDto,
-  type ProviderInput,
-  type ProviderTestInput,
+  type ProviderInputWithModels,
+  type ProviderTestInputWithModels,
   type ProviderTestResult,
 } from '../lib/ipc';
 
@@ -17,10 +17,10 @@ interface ProviderState {
   loading: boolean;
   error: string | null;
   load: () => Promise<void>;
-  save: (input: ProviderInput) => Promise<ProviderDto>;
+  save: (input: ProviderInputWithModels) => Promise<ProviderDto>;
   remove: (id: string) => Promise<void>;
-  test: (input: ProviderTestInput) => Promise<ProviderTestResult>;
-  fetchModels: (input: ProviderTestInput) => Promise<string[]>;
+  test: (input: ProviderTestInputWithModels) => Promise<ProviderTestResult>;
+  fetchModels: (input: ProviderTestInputWithModels) => Promise<string[]>;
 }
 
 export const useProviderStore = create<ProviderState>()((set) => ({

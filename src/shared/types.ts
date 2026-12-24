@@ -1,4 +1,5 @@
-import type { AppLanguage, FontSize, Theme } from './constants'
+import type { AgentKind, AppLanguage, FontSize, Theme } from './constants'
+import type { ProviderProtocol } from './providerPresets'
 
 export interface AppSettings {
   theme: Theme
@@ -21,7 +22,7 @@ export interface ProviderPreset {
   id: string
   name: string
   kind: string
-  protocol: string
+  protocol: ProviderProtocol | ''
   defaultBaseUrl?: string
   envKey?: string
   baseUrl?: string
@@ -83,7 +84,7 @@ export interface AgentCapabilities {
 export interface AgentDto {
   id: string
   name: string
-  kind: 'claude-code' | 'codex' | 'opencode' | string
+  kind: AgentKind | string
   version: string | null
   executablePath: string
   capabilities: AgentCapabilities
@@ -109,6 +110,7 @@ export interface ProviderDto {
   protocol: string
   baseUrl: string
   model: string
+  models: string[]
   enabled: boolean
   hasKey: boolean
   maskedKey: string
@@ -125,17 +127,20 @@ export interface ProviderInput {
   baseUrl: string
   apiKey?: string
   model?: string
+  models?: string[]
   enabled?: boolean
   envMap?: Record<string, string>
 }
 
 export interface ProviderTestInput {
   providerId?: string
+  presetId?: string
   name?: string
   protocol: string
   baseUrl: string
   apiKey?: string
   model?: string
+  models?: string[]
 }
 
 export interface ProviderTestResult {

@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { LLM_PROTOCOLS } from './providerPresets'
 import { APP_NAME, DEFAULT_SETTINGS } from './constants'
 
 export const appSettingsSchema = z.object({
@@ -29,24 +30,43 @@ export const projectPatchSchema = z.object({
   ignoreDirs: z.array(z.string()).optional(),
 })
 
+export const agentPermissionsSchema = z.object({
+  streamingJson: z.boolean(),
+  structuredOutput: z.boolean(),
+  readonlyPlan: z.boolean(),
+  permissionHook: z.boolean(),
+}).strict()
+
+export const envKeysSchema = z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/))
+export const providerSlugSchema = z.string().regex(/^[a-z][a-z0-9-]*$/)
+const providerIdSchema = z.union([providerSlugSchema, z.string().uuid()])
+const providerUrlSchema = z.string().trim().url().refine((value) => {
+  const url = URL.parse(value)
+  return url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
+    && !url.search && !url.hash
+})
+
 export const providerInputSchema = z.object({
-  id: z.string().optional(),
+  id: providerIdSchema.optional(),
   presetId: z.string().optional(),
   name: z.string().trim().min(1),
   kind: z.string().min(1),
-  protocol: z.string().min(1),
-  baseUrl: z.string().trim().url(),
+  protocol: z.enum(LLM_PROTOCOLS),
+  baseUrl: providerUrlSchema,
   apiKey: z.string().optional(),
   model: z.string().optional(),
+  models: z.array(z.string()).optional(),
   enabled: z.boolean().optional(),
   envMap: z.record(z.string()).optional(),
 })
 
 export const providerTestInputSchema = z.object({
-  providerId: z.string().optional(),
+  providerId: providerIdSchema.optional(),
+  presetId: z.string().optional(),
   name: z.string().optional(),
-  protocol: z.string().min(1),
-  baseUrl: z.string().trim().url(),
+  protocol: z.enum(LLM_PROTOCOLS),
+  baseUrl: providerUrlSchema,
   apiKey: z.string().optional(),
   model: z.string().optional(),
+  models: z.array(z.string()).optional(),
 })

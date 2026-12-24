@@ -26,6 +26,7 @@ const api: SeaOfCloudsApi = {
     addManual: (path: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsAddManual, path) as Promise<ApiResult<AgentDto>>,
     test: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsTest, id) as Promise<ApiResult<AgentTestResult>>,
     setEnabled: (id: string, enabled: boolean) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsSetEnabled, id, enabled) as Promise<ApiResult<AgentDto>>,
+    setPermissions: (id, permissions) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsSetPermissions, id, permissions) as Promise<ApiResult<AgentDto>>,
     setDefault: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsSetDefault, id) as Promise<ApiResult<AgentDto>>,
     remove: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsRemove, id) as Promise<ApiResult<{ id: string }>>,
   },
@@ -35,6 +36,7 @@ const api: SeaOfCloudsApi = {
     remove: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersRemove, id) as Promise<ApiResult<{ id: string }>>,
     test: (input: ProviderTestInput) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersTest, input) as Promise<ApiResult<ProviderTestResult>>,
     fetchModels: (input: ProviderTestInput) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersFetchModels, input) as Promise<ApiResult<string[]>>,
+    envAvailable: (keys) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersEnvAvailable, keys) as Promise<ApiResult<Record<string, boolean>>>,
   },
   onSettingsUpdated: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: SettingsSnapshot) => callback(snapshot)

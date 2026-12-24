@@ -32,6 +32,7 @@
   --accent-active-bg: color-mix(in srgb, #5e6ad2 88%, #000);
   --success: #27a644;
   --danger: #e5484d;
+  --warning: #f5a623;
   --focus-ring: #828fff;
   --overlay: rgba(0, 0, 0, 0.6);
   --segmented-active-bg: #18191a;
@@ -98,6 +99,7 @@
   --accent-active-bg: color-mix(in srgb, #5e6ad2 84%, #000);
   --success: #15803d;
   --danger: #dc2626;
+  --warning: #b45309;
   --focus-ring: #5e69d1;
   --overlay: rgba(0, 0, 0, 0.32);
   --segmented-active-bg: #ffffff;

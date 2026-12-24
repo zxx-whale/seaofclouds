@@ -30,6 +30,18 @@ export type {
   ProviderTestInput,
   ProviderTestResult,
 };
+export type ProviderTestInputWithModels = ProviderTestInput & { models?: string[] };
+export type ProviderInputWithModels = ProviderInput & { models?: string[] };
+export type ProviderDtoWithModels = ProviderDto & { models?: string[] };
+
+export function providerModelsOf(provider: ProviderDto): string[] {
+  const extended = provider as ProviderDtoWithModels;
+  if (Array.isArray(extended.models)) {
+    return extended.models.filter((item): item is string => typeof item === 'string');
+  }
+  return provider.model ? [provider.model] : [];
+}
+
 export type ResolvedLocale = SettingsSnapshot['resolvedLocale'];
 export type ResolvedTheme = SettingsSnapshot['resolvedTheme'];
 
@@ -184,6 +196,22 @@ export async function setAgentEnabled(id: string, enabled: boolean): Promise<Age
   return unwrapResult(await getSection('agents').setEnabled(id, enabled));
 }
 
+export async function setAgentPermissions(
+  id: string,
+  permissions: AgentCapabilities,
+): Promise<AgentDto> {
+  const section = getSection('agents') as Bridge['agents'] & {
+    setPermissions?: (
+      id: string,
+      permissions: AgentCapabilities,
+    ) => Promise<ApiResult<AgentDto>>;
+  };
+  if (typeof section.setPermissions !== 'function') {
+    throw new Error('window.api.agents.setPermissions is not available');
+  }
+  return unwrapResult(await section.setPermissions(id, permissions));
+}
+
 export async function setAgentDefault(id: string): Promise<AgentDto> {
   return unwrapResult(await getSection('agents').setDefault(id));
 }
@@ -196,7 +224,7 @@ export async function listProviders(): Promise<ProviderDto[]> {
   return unwrapResult(await getSection('providers').list());
 }
 
-export async function saveProvider(input: ProviderInput): Promise<ProviderDto> {
+export async function saveProvider(input: ProviderInputWithModels): Promise<ProviderDto> {
   return unwrapResult(await getSection('providers').save(input));
 }
 
@@ -204,10 +232,26 @@ export async function removeProvider(id: string): Promise<{ id: string }> {
   return unwrapResult(await getSection('providers').remove(id));
 }
 
-export async function testProvider(input: ProviderTestInput): Promise<ProviderTestResult> {
+export async function testProvider(
+  input: ProviderTestInputWithModels,
+): Promise<ProviderTestResult> {
   return unwrapResult(await getSection('providers').test(input));
 }
 
-export async function fetchProviderModels(input: ProviderTestInput): Promise<string[]> {
+export async function fetchProviderModels(
+  input: ProviderTestInputWithModels,
+): Promise<string[]> {
   return unwrapResult(await getSection('providers').fetchModels(input));
+}
+
+export async function getProviderEnvAvailable(
+  keys: string[],
+): Promise<Record<string, boolean>> {
+  const section = getSection('providers') as Bridge['providers'] & {
+    envAvailable?: (keys: string[]) => Promise<ApiResult<Record<string, boolean>>>;
+  };
+  if (typeof section.envAvailable !== 'function') {
+    throw new Error('window.api.providers.envAvailable is not available');
+  }
+  return unwrapResult(await section.envAvailable(keys));
 }

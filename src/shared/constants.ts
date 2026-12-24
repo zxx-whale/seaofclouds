@@ -18,6 +18,7 @@ export const M2_IPC_CHANNELS = {
   agentsAddManual: 'agents:addManual',
   agentsTest: 'agents:test',
   agentsSetEnabled: 'agents:setEnabled',
+  agentsSetPermissions: 'agents:setPermissions',
   agentsSetDefault: 'agents:setDefault',
   agentsRemove: 'agents:remove',
   providersList: 'providers:list',
@@ -25,7 +26,11 @@ export const M2_IPC_CHANNELS = {
   providersRemove: 'providers:remove',
   providersTest: 'providers:test',
   providersFetchModels: 'providers:fetchModels',
+  providersEnvAvailable: 'providers:envAvailable',
 } as const
+
+export const AGENT_KINDS = ['claude-code', 'codex', 'opencode', 'dsh', 'workbuddy', 'hermes', 'custom'] as const
+export type AgentKind = (typeof AGENT_KINDS)[number]
 
 export const DEFAULT_SETTINGS = {
   theme: 'dark',

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, File, RefreshCw } from 'lucide-react';
+import { Bot, Plus, RefreshCw } from 'lucide-react';
 import {
   Button,
   Dialog,
@@ -23,6 +23,9 @@ const KIND_KEY: Record<string, MessageKey> = {
   'claude-code': 'agents.kind.claudeCode',
   codex: 'agents.kind.codex',
   opencode: 'agents.kind.openCode',
+  dsh: 'agents.kind.dsh',
+  workbuddy: 'agents.kind.workbuddy',
+  hermes: 'agents.kind.hermes',
   custom: 'agents.kind.custom',
 };
 
@@ -32,9 +35,9 @@ const SUGGESTION_KEY: Record<string, MessageKey> = {
   auth: 'agents.suggestion.auth',
 };
 
-const CAPABILITY_ITEMS: readonly { key: keyof AgentCapabilities; labelKey: MessageKey }[] = [
-  { key: 'structuredOutput', labelKey: 'agents.capability.toolCall' },
+const PERMISSION_ITEMS: readonly { key: keyof AgentCapabilities; labelKey: MessageKey }[] = [
   { key: 'streamingJson', labelKey: 'agents.capability.streaming' },
+  { key: 'structuredOutput', labelKey: 'agents.capability.toolCall' },
   { key: 'readonlyPlan', labelKey: 'agents.capability.readonlyPlan' },
   { key: 'permissionHook', labelKey: 'agents.capability.permissionHook' },
 ];
@@ -49,12 +52,14 @@ export function LocalAgentsPanel() {
   const addManual = useAgentStore((s) => s.addManual);
   const test = useAgentStore((s) => s.test);
   const setEnabled = useAgentStore((s) => s.setEnabled);
+  const setPermissions = useAgentStore((s) => s.setPermissions);
   const setDefault = useAgentStore((s) => s.setDefault);
   const remove = useAgentStore((s) => s.remove);
 
   const [manualBusy, setManualBusy] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [permissionBusyIds, setPermissionBusyIds] = useState<Set<string>>(() => new Set());
   const [testResults, setTestResults] = useState<Record<string, AgentTestResult>>({});
   const [removeTarget, setRemoveTarget] = useState<AgentDto | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
@@ -130,6 +135,33 @@ export function LocalAgentsPanel() {
       notifyError(err);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handlePermissionToggle = async (
+    agent: AgentDto,
+    key: keyof AgentCapabilities,
+    checked: boolean,
+  ) => {
+    const next: AgentCapabilities = {
+      streamingJson: Boolean(agent.capabilities?.streamingJson),
+      structuredOutput: Boolean(agent.capabilities?.structuredOutput),
+      readonlyPlan: Boolean(agent.capabilities?.readonlyPlan),
+      permissionHook: Boolean(agent.capabilities?.permissionHook),
+      [key]: checked,
+    };
+    setPermissionBusyIds((prev) => new Set(prev).add(agent.id));
+    try {
+      await setPermissions(agent.id, next);
+      toast({ title: t('agents.permissions.success') });
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setPermissionBusyIds((prev) => {
+        const nextIds = new Set(prev);
+        nextIds.delete(agent.id);
+        return nextIds;
+      });
     }
   };
 
@@ -224,11 +256,13 @@ export function LocalAgentsPanel() {
           </Button>
           <Button
             variant="primary"
+            className="btn--icon"
             onClick={() => void handleManual()}
             disabled={manualBusy || loading}
+            aria-label={t('agents.manual')}
+            title={t('agents.manual')}
           >
-            <File size={14} strokeWidth={1.5} aria-hidden="true" />
-            {t('agents.manual')}
+            <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -249,11 +283,9 @@ export function LocalAgentsPanel() {
         <ul className="data-list">
           {agents.map((agent) => {
             const kindKey = KIND_KEY[agent.kind];
-            const activeCaps = CAPABILITY_ITEMS.filter((item) =>
-              Boolean(agent.capabilities?.[item.key]),
-            );
             const busy = busyId === agent.id;
             const testing = testingId === agent.id;
+            const permissionBusy = permissionBusyIds.has(agent.id);
             return (
               <li key={agent.id} className="data-row">
                 <div className="data-row-main">
@@ -263,25 +295,24 @@ export function LocalAgentsPanel() {
                     {agent.isDefault ? (
                       <span className="tag tag--accent">{t('agents.defaultBadge')}</span>
                     ) : null}
-                    <span className="meta-label">
-                      {agent.version
-                        ? t('agents.versionValue', { version: agent.version })
-                        : t('agents.versionUnknown')}
-                    </span>
                   </div>
-                  <p className="data-row-path" title={agent.executablePath}>
-                    {agent.executablePath}
-                  </p>
-                  <ul className="tag-row" aria-label={t('agents.capabilities.label')}>
-                    {activeCaps.length > 0 ? (
-                      activeCaps.map((item) => (
-                        <li key={item.key} className="tag">
-                          {t(item.labelKey)}
-                        </li>
-                      ))
-                    ) : (
-                      <li className="meta-label">{t('agents.capabilities.empty')}</li>
-                    )}
+                  <ul className="permission-list" aria-label={t('agents.permission.label')}>
+                    {PERMISSION_ITEMS.map((item) => (
+                      <li key={item.key} className="permission-item">
+                        <span className="permission-label">{t(item.labelKey)}</span>
+                        <Switch
+                          checked={Boolean(agent.capabilities?.[item.key])}
+                          onCheckedChange={(checked) =>
+                            void handlePermissionToggle(agent, item.key, checked)
+                          }
+                          disabled={permissionBusy || busy || testing}
+                          aria-label={t('agents.permission.toggle', {
+                            name: agent.name,
+                            permission: t(item.labelKey),
+                          })}
+                        />
+                      </li>
+                    ))}
                   </ul>
                   {renderTestStatus(agent)}
                 </div>
@@ -352,7 +383,6 @@ export function LocalAgentsPanel() {
       >
         <div className="form-grid">
           <p className="config-value">{removeTarget?.name}</p>
-          <p className="data-row-path">{removeTarget?.executablePath}</p>
         </div>
       </Dialog>
     </section>
