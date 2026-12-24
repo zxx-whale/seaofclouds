@@ -16,18 +16,15 @@ export function readModels(value: string): string[] {
 
 export function normalizeModelsUrl(baseUrl: string, protocol: ProviderProtocol = 'openai-compatible'): string {
   const base = baseUrl.trim().replace(/\/+$/, '')
-  if (base.endsWith('/models')) {
-    return protocol === 'azure-openai' && !base.includes('openai.azure.com') ? base + '?api-version=2024-10-21' : base
-  }
+  if (base.endsWith('/models')) return base
   switch (protocol) {
     case 'anthropic-messages':
       return base + (base.endsWith('/v1') ? '/models' : '/v1/models')
     case 'google-gemini':
       return base + (base.endsWith('/v1beta') ? '/models' : '/v1beta/models')
-    case 'azure-openai':
-      if (!base.includes('openai.azure.com')) return base + '/models?api-version=2024-10-21'
-      return base.replace(/\/openai(?:\/v1)?$/, '') + '/openai/v1/models'
-    default:
+    // shortcut: Responses 与 Chat 共用模型列表，本阶段不发送生成请求。
+    case 'openai-responses':
+    case 'openai-compatible':
       return base + '/models'
   }
 }
@@ -52,7 +49,6 @@ function authHeaders(protocol: ProviderProtocol, key: string): Record<string, st
   switch (protocol) {
     case 'anthropic-messages': return { 'x-api-key': key, 'anthropic-version': '2023-06-01' }
     case 'google-gemini': return { 'x-goog-api-key': key }
-    case 'azure-openai': return { 'api-key': key, Authorization: 'Bearer ' + key }
     default: return { Authorization: 'Bearer ' + key }
   }
 }

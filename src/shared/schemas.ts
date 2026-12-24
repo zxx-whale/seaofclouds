@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { LLM_PROTOCOLS } from './providerPresets'
 import { APP_NAME, DEFAULT_SETTINGS } from './constants'
+import { AGENT_ROLES } from './agentRoles'
+import { DEMAND_DIFFICULTIES } from './tokens'
+
+export const agentRolesSchema = z.array(z.enum(AGENT_ROLES)).transform(roles => [...new Set(roles)])
 
 export const appSettingsSchema = z.object({
   theme: z.enum(['light', 'dark', 'system']),
@@ -8,31 +12,58 @@ export const appSettingsSchema = z.object({
   language: z.enum(['system', 'zh-CN', 'en-US']),
 })
 
+const notifications = z.object({
+  onSuccess: z.boolean().default(true),
+  onFailure: z.boolean().default(true),
+  onAwaitingAcceptance: z.boolean().default(true),
+})
+const runtime = z.object({
+  agentConcurrency: z.number().int().min(1).max(10).default(1),
+  closeToTray: z.boolean().default(true),
+  autoStart: z.boolean().default(false),
+  logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
+})
+const stageMs = z.number().int().min(60000).max(86400000)
+const timeouts = z.object({
+  planMs: stageMs.default(600000),
+  executeMs: stageMs.default(3600000),
+  verifyMs: stageMs.default(900000),
+  permissionConfirmMs: z.number().int().positive().max(300000).default(300000),
+})
+
 export const appConfigSchema = z.object({
   schemaVersion: z.literal(1),
   appearance: appSettingsSchema,
-  runtime: z.object({ agentConcurrency: z.number().int().positive().optional() }).passthrough().optional(),
-  timeouts: z.object({
-    planMs: z.number().int().positive().max(2147483647).optional(),
-    executeMs: z.number().int().positive().max(2147483647).optional(),
-    verifyMs: z.number().int().positive().max(2147483647).optional(),
-    permissionConfirmMs: z.number().int().positive().max(300000).optional(),
-  }).optional(),
+  notifications: notifications.default({}),
+  // M3 允许更宽的数值范围。升级时仅恢复越界项，不重置外观或其它分组。
+  runtime: runtime.extend({ agentConcurrency: runtime.shape.agentConcurrency.catch(1) }).default({}),
+  timeouts: timeouts.extend({
+    planMs: timeouts.shape.planMs.catch(600000),
+    executeMs: timeouts.shape.executeMs.catch(3600000),
+    verifyMs: timeouts.shape.verifyMs.catch(900000),
+  }).default({}),
+  onboardingDone: z.boolean().default(false),
 })
 
 export const demandInputSchema = z.object({
   projectId: z.string().default(''), agentId: z.string().optional(), requirement: z.string().default(''),
+  difficulty: z.enum(DEMAND_DIFFICULTIES).optional(),
 })
 export const logOptionsSchema = z.object({
   beforeSeq: z.number().int().positive().optional(), limit: z.number().int().positive().optional(),
 }).optional()
 
-export const settingsPatchSchema = appSettingsSchema.partial()
+export const settingsPatchSchema = appSettingsSchema.partial().extend({
+  notifications: notifications.partial().optional(),
+  runtime: runtime.partial().optional(),
+  timeouts: timeouts.partial().optional(),
+  onboardingDone: z.boolean().optional(),
+})
 
-export const defaultAppConfig = {
-  schemaVersion: 1 as const,
+export const defaultAppConfig = appConfigSchema.parse({
+  schemaVersion: 1,
   appearance: { ...DEFAULT_SETTINGS },
-}
+})
 
 export const appNameSchema = z.literal(APP_NAME)
 

@@ -46,7 +46,7 @@ if (!gotLock) {
       updateWindowTitle()
       rebuildTrayMenu(() => { setQuitting(true); app.quit() })
     })
-    registerAppIpc()
+    registerAppIpc(database)
     registerProjectsIpc(database)
     registerAgentsIpc(database)
     registerProvidersIpc(database)

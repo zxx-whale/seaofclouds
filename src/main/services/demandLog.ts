@@ -1,6 +1,8 @@
 import { appendFileSync, existsSync, mkdirSync, openSync, closeSync, fstatSync, readSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { DemandLog, LogLine, LogOptions } from '../../shared/types'
+import type { DemandLog, LogLevel, LogLine, LogOptions } from '../../shared/types'
+
+const levels = { debug: 0, info: 1, warn: 2, error: 3 }
 
 const messages = {
   queued: 'demand.log.queued',
@@ -64,12 +66,14 @@ export class AttemptLog {
   private lines: LogLine[] = []
   private timer?: NodeJS.Timeout
 
-  constructor(readonly path: string, readonly attemptId: string, private readonly send: (payload: DemandLog) => void) {
+  constructor(readonly path: string, readonly attemptId: string, private readonly send: (payload: DemandLog) => void,
+    private readonly threshold: () => LogLevel = () => 'info') {
     mkdirSync(dirname(path), { recursive: true })
     this.seq = readLogs(path, { limit: 1 })[0]?.seq ?? 0
   }
 
   private write(data: Omit<LogLine, 'seq' | 'ts'>) {
+    if (levels[data.level] < levels[this.threshold()]) return
     const line = { seq: ++this.seq, ts: new Date().toISOString(), ...data }
     appendFileSync(this.path, JSON.stringify(line) + '\n', { mode: 0o600 })
     this.lines.push(line)
@@ -80,8 +84,8 @@ export class AttemptLog {
     this.write({ source: 'app', code: messages[name], level })
   }
 
-  cli(text: string, level: LogLine['level'] = 'info') {
-    this.write({ source: 'cli', text: redact(text), level })
+  cli(text: string) {
+    this.write({ source: 'cli', text: redact(text), level: 'info' })
   }
 
   flush() {

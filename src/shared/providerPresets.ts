@@ -1,6 +1,6 @@
 import type { ProviderPreset } from './types'
 
-export const LLM_PROTOCOLS = ['openai-compatible', 'anthropic-messages', 'google-gemini', 'azure-openai'] as const
+export const LLM_PROTOCOLS = ['openai-compatible', 'openai-responses', 'anthropic-messages', 'google-gemini'] as const
 export type ProviderProtocol = (typeof LLM_PROTOCOLS)[number]
 
 export const providerPresets: ProviderPreset[] = [
@@ -14,6 +14,5 @@ export const providerPresets: ProviderPreset[] = [
   { id: 'xai', name: 'xAI Grok', kind: 'cloud', protocol: 'openai-compatible', defaultBaseUrl: 'https://api.x.ai/v1', envKey: 'XAI_API_KEY' },
   { id: 'mistral', name: 'Mistral', kind: 'cloud', protocol: 'openai-compatible', defaultBaseUrl: 'https://api.mistral.ai/v1', envKey: 'MISTRAL_API_KEY' },
   { id: 'openrouter', name: 'OpenRouter', kind: 'cloud', protocol: 'openai-compatible', defaultBaseUrl: 'https://openrouter.ai/api/v1', envKey: 'OPENROUTER_API_KEY' },
-  { id: 'azure', name: 'Azure OpenAI', kind: 'cloud', protocol: 'azure-openai', defaultBaseUrl: '', envKey: 'AZURE_OPENAI_API_KEY' },
   { id: 'custom', name: '自定义', kind: 'custom', protocol: '', defaultBaseUrl: '' },
 ]

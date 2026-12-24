@@ -12,7 +12,7 @@ import { classifyRisk } from '../../src/main/services/permissionBroker'
 import { cliArgs } from '../../src/main/services/agentAdapters/demandCli'
 import { AttemptLog, readLogs } from '../../src/main/services/demandLog'
 import { baseline, collectChanges, diffText, rollback } from '../../src/main/services/gitService'
-import { initialMigrationSql, m3MigrationSql } from '../../src/main/db/migrationSql'
+import { initialMigrationSql, m3MigrationSql, m4MigrationSql } from '../../src/main/db/migrationSql'
 
 describe('离线 hook 进程', () => {
   // 在隔离的 Node 子进程替换 HTTP 传输，运行资源脚本本身，校验 stdin、鉴权、stdout 和退出码。
@@ -151,7 +151,7 @@ it('识别所有风险类别和只读工具', () => {
 })
 
 it('内嵌迁移和文件一致', () => {
-  for (const [file, sql] of [['001_initial', initialMigrationSql], ['002_m3_i18n', m3MigrationSql]]) {
+  for (const [file, sql] of [['001_initial', initialMigrationSql], ['002_m3_i18n', m3MigrationSql], ['003_m4_roles_settings', m4MigrationSql]]) {
     expect(readFileSync('src/main/db/migrations/' + file + '.sql', 'utf8').replaceAll('\r', '').trim()).toBe(sql.trim())
   }
 })

@@ -8,9 +8,11 @@ import {
   setAgentDefault,
   setAgentEnabled,
   setAgentPermissions,
+  setAgentRoles,
   testAgent,
   type AgentCapabilities,
   type AgentDto,
+  type AgentRole,
   type AgentTestResult,
 } from '../lib/ipc';
 
@@ -24,6 +26,7 @@ interface AgentState {
   test: (id: string) => Promise<AgentTestResult>;
   setEnabled: (id: string, enabled: boolean) => Promise<AgentDto>;
   setPermissions: (id: string, permissions: AgentCapabilities) => Promise<AgentDto>;
+  setRoles: (id: string, roles: AgentRole[]) => Promise<AgentDto>;
   setDefault: (id: string) => Promise<AgentDto>;
   remove: (id: string) => Promise<void>;
 }
@@ -114,6 +117,29 @@ export const useAgentStore = create<AgentState>()((set, get) => ({
           item.id === id && previousCapabilities
             ? { ...item, capabilities: previousCapabilities }
             : item,
+        ),
+      });
+      throw err;
+    }
+  },
+
+  setRoles: async (id, roles) => {
+    const previousRoles = get().agents.find((agent) => agent.id === id)?.roles;
+    set({
+      error: null,
+      agents: get().agents.map((agent) => (agent.id === id ? { ...agent, roles } : agent)),
+    });
+    try {
+      const agent = await setAgentRoles(id, roles);
+      set({
+        agents: get().agents.map((item) => (item.id === id ? agent : item)),
+      });
+      return agent;
+    } catch (err) {
+      set({
+        error: errorCodeOf(err),
+        agents: get().agents.map((item) =>
+          item.id === id && previousRoles ? { ...item, roles: previousRoles } : item,
         ),
       });
       throw err;

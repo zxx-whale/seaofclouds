@@ -6,21 +6,22 @@ import { promisify } from 'node:util'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
 import type { AgentCapabilities, AgentDto, AgentTestResult } from '../../shared/types'
-import { agentPermissionsSchema } from '../../shared/schemas'
+import { defaultRoles } from '../../shared/agentRoles'
+import { agentPermissionsSchema, agentRolesSchema } from '../../shared/schemas'
 import {
   claudeCodeAdapter, codexAdapter, openCodeAdapter, dshAdapter, workBuddyAdapter, hermesAdapter,
   emptyCapabilities, workBuddyPaths, type AgentAdapter,
 } from './agentAdapters'
 
 const execFileAsync = promisify(execFile)
-type AgentRow = { id: string; name: string; kind: string; version: string | null; executable_path: string; capabilities_json: string; enabled: number; is_default: number; last_test_status: 'UNKNOWN' | 'SUCCESS' | 'FAILED' | null; last_test_error: string | null; created_at: string; updated_at: string }
+type AgentRow = { id: string; name: string; kind: string; version: string | null; executable_path: string; capabilities_json: string; roles_json: string; enabled: number; is_default: number; last_test_status: 'UNKNOWN' | 'SUCCESS' | 'FAILED' | null; last_test_error: string | null; created_at: string; updated_at: string }
 const adapters: AgentAdapter[] = [claudeCodeAdapter, codexAdapter, openCodeAdapter, dshAdapter, workBuddyAdapter, hermesAdapter]
 
 export function parseAgentCapabilities(help: string): AgentCapabilities {
   return adapters[0].parseCapabilities(help)
 }
 
-function isExecutable(path: string): boolean {
+export function isExecutable(path: string): boolean {
   try { return existsSync(path) && statSync(path).isFile() } catch { return false }
 }
 
@@ -64,8 +65,8 @@ function adapterForPath(path: string): AgentAdapter {
 }
 
 /** Windows 的 npm 脚本需要 cmd。路径通过变量传入，支持带空格的安装目录。 */
-function execProbe(executablePath: string, flag: '--version' | '--help', maxBuffer: number) {
-  const options = { timeout: 5000, windowsHide: true, maxBuffer }
+function execProbe(executablePath: string, flag: '--version' | '--help', maxBuffer: number, timeout = 5000) {
+  const options = { timeout, windowsHide: true, maxBuffer }
   if (/fake-agent.*\.mjs$/i.test(executablePath)) {
     return execFileAsync(process.execPath, [executablePath, flag], { ...options, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
   }
@@ -87,13 +88,13 @@ async function probe(adapter: AgentAdapter, executablePath: string): Promise<{ v
   let version = null
   let help = ''
   try {
-    const result = await execProbe(executablePath, '--version', 64 * 1024)
+    const result = await execProbe(executablePath, '--version', 64 * 1024, adapter.probeTimeoutMs)
     version = adapter.parseVersion(result.stdout || result.stderr.match(/\bv?\d+\.\d+(?:\.\d+)?\b/)?.[0] || '')
   } catch {
     throw new AgentProbeError('agent version probe failed')
   }
   try {
-    const result = await execProbe(executablePath, '--help', 256 * 1024)
+    const result = await execProbe(executablePath, '--help', 256 * 1024, adapter.probeTimeoutMs)
     help = `${result.stdout}\n${result.stderr}`
   } catch (error) {
     if (error && typeof error === 'object' && 'stdout' in error) help = `${String(error.stdout)}\n${String((error as { stderr?: unknown }).stderr ?? '')}`
@@ -107,7 +108,16 @@ export class AgentRegistry {
   private toDto(row: AgentRow): AgentDto {
     let capabilities = emptyCapabilities()
     try { capabilities = agentPermissionsSchema.parse(JSON.parse(row.capabilities_json)) } catch { /* 兼容旧空记录 */ }
-    return { id: row.id, name: row.name, kind: row.kind, version: row.version, executablePath: row.executable_path, capabilities, enabled: Boolean(row.enabled), isDefault: Boolean(row.is_default), lastTestStatus: row.last_test_status, lastTestError: row.last_test_error, createdAt: row.created_at, updatedAt: row.updated_at }
+    // 003 已回填历史记录。显式保存的空数组表示撤销全部角色。
+    let roles = defaultRoles(row.kind)
+    if (row.roles_json) {
+      try { roles = agentRolesSchema.parse(JSON.parse(row.roles_json)) } catch { roles = [] }
+    }
+    return {
+      id: row.id, roles, name: row.name, kind: row.kind, version: row.version, executablePath: row.executable_path,
+      capabilities, enabled: Boolean(row.enabled), isDefault: Boolean(row.is_default),
+      lastTestStatus: row.last_test_status, lastTestError: row.last_test_error, createdAt: row.created_at, updatedAt: row.updated_at,
+    }
   }
 
   list(): AgentDto[] { return (this.db.prepare('SELECT * FROM agents ORDER BY is_default DESC, created_at ASC').all() as AgentRow[]).map((row) => this.toDto(row)) }
@@ -131,9 +141,9 @@ export class AgentRegistry {
     }
     const anyDefault = this.db.prepare('SELECT id FROM agents WHERE is_default=1 LIMIT 1').get()
     const id = randomUUID()
-    this.db.prepare(`INSERT INTO agents(id,name,kind,version,executable_path,capabilities_json,enabled,is_default,last_test_status,last_test_error,created_at,updated_at)
-      VALUES(?,?,?,?,?,?,1,?,'UNKNOWN',NULL,?,?)`)
-      .run(id, adapter.name, adapter.kind, result.version, executable, JSON.stringify(result.capabilities), anyDefault ? 0 : 1, now, now)
+    this.db.prepare(`INSERT INTO agents(id,name,kind,version,executable_path,capabilities_json,roles_json,enabled,is_default,last_test_status,last_test_error,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,1,?,'UNKNOWN',NULL,?,?)`)
+      .run(id, adapter.name, adapter.kind, result.version, executable, JSON.stringify(result.capabilities), JSON.stringify(defaultRoles(adapter.kind)), anyDefault ? 0 : 1, now, now)
     return this.toDto(this.get(id))
   }
 
@@ -177,6 +187,13 @@ export class AgentRegistry {
   setPermissions(id: string, permissions: AgentCapabilities): AgentDto {
     this.db.prepare('UPDATE agents SET capabilities_json=?,updated_at=? WHERE id=?')
       .run(JSON.stringify(permissions), new Date().toISOString(), id)
+    return this.toDto(this.get(id))
+  }
+
+  setRoles(id: string, roles: unknown): AgentDto {
+    const valid = agentRolesSchema.parse(roles)
+    this.db.prepare('UPDATE agents SET roles_json=?,updated_at=? WHERE id=?')
+      .run(JSON.stringify(valid), new Date().toISOString(), id)
     return this.toDto(this.get(id))
   }
 

@@ -267,9 +267,6 @@ export function ProjectsPage() {
                     </span>
                   ) : null}
                 </div>
-                <p className="data-row-path" title={project.path}>
-                  {project.path}
-                </p>
                 <p className="data-row-meta">
                   <span>{t('projects.addedAt', { time: formatDateTime(locale, project.createdAt) })}</span>
                   <span>{t('projects.demandCount', { count: project.demandCount })}</span>
@@ -315,7 +312,6 @@ export function ProjectsPage() {
           if (!open && !renameBusy) setRenameTarget(null);
         }}
         title={t('projects.rename.title')}
-        description={renameTarget?.path}
         footer={
           <>
             <Button
@@ -352,7 +348,6 @@ export function ProjectsPage() {
           if (!open && !configBusy) setConfigTarget(null);
         }}
         title={t('projects.config.title')}
-        description={configProject?.path}
         footer={
           <>
             <Button
@@ -489,7 +484,6 @@ export function ProjectsPage() {
       >
         <div className="form-grid">
           <p className="config-value">{removeTarget?.name}</p>
-          <p className="data-row-path">{removeTarget?.path}</p>
         </div>
       </Dialog>
     </section>

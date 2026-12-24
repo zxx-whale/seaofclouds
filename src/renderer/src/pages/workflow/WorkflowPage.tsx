@@ -5,16 +5,33 @@ import { isActiveDemand } from '../../lib/demand';
 import {
   apiErrorDetail,
   apiErrorMessage,
+  type DemandDifficulty,
   type DemandDto,
 } from '../../lib/ipc';
 import { useAgentStore } from '../../stores/agentStore';
 import { useDemandStore } from '../../stores/demandStore';
 import { useProjectStore } from '../../stores/projectStore';
-import { Button, ErrorNotice, Select, useToast, type SelectOption } from '../../components/ui';
+import {
+  Button,
+  ErrorNotice,
+  SegmentedControl,
+  Select,
+  useToast,
+  type SelectOption,
+} from '../../components/ui';
+import { hasRole } from '../../../../shared/agentRoles';
+import { estimateTokens } from '../../../../shared/tokens';
+import type { MessageKey } from '../../../../shared/i18n';
 import { ActiveDemandPanel } from './ActiveDemandPanel';
 
+const DIFFICULTY_OPTIONS: readonly { value: DemandDifficulty; labelKey: MessageKey }[] = [
+  { value: 'easy', labelKey: 'workflow.difficulty.easy' },
+  { value: 'medium', labelKey: 'workflow.difficulty.medium' },
+  { value: 'hard', labelKey: 'workflow.difficulty.hard' },
+];
+
 export function WorkflowPage() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { toast } = useToast();
 
   const projects = useProjectStore((s) => s.projects);
@@ -29,6 +46,7 @@ export function WorkflowPage() {
   const [projectId, setProjectId] = useState('');
   const [agentId, setAgentId] = useState('');
   const [requirement, setRequirement] = useState('');
+  const [difficulty, setDifficulty] = useState<DemandDifficulty>('medium');
   const [projectError, setProjectError] = useState(false);
   const [requirementError, setRequirementError] = useState(false);
   const [apiError, setApiError] = useState<unknown>(null);
@@ -46,21 +64,25 @@ export function WorkflowPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshProjects, loadAgents, refreshDemands]);
 
-  const enabledAgents = useMemo(() => agents.filter((agent) => agent.enabled), [agents]);
+  const executorAgents = useMemo(
+    () => agents.filter((agent) => agent.enabled && Array.isArray(agent.roles) && hasRole(agent, 'execute')),
+    [agents],
+  );
 
   useEffect(() => {
-    if (enabledAgents.length === 0) {
+    if (executorAgents.length === 0) {
       if (agentId !== '') setAgentId('');
       return;
     }
-    if (agentId && enabledAgents.some((agent) => agent.id === agentId)) return;
+    if (agentId && executorAgents.some((agent) => agent.id === agentId)) return;
     const project = projects.find((item) => item.id === projectId);
     const preferred = project?.defaultAgentId
-      ? enabledAgents.find((agent) => agent.id === project.defaultAgentId)
+      ? executorAgents.find((agent) => agent.id === project.defaultAgentId)
       : undefined;
-    const fallback = preferred ?? enabledAgents.find((agent) => agent.isDefault) ?? enabledAgents[0];
+    const fallback =
+      preferred ?? executorAgents.find((agent) => agent.isDefault) ?? executorAgents[0];
     setAgentId(fallback?.id ?? '');
-  }, [agents, enabledAgents, projects, projectId, agentId]);
+  }, [agents, executorAgents, projects, projectId, agentId]);
 
   const projectOptions: SelectOption[] = [
     { value: '', label: t('workflow.project.placeholder') },
@@ -74,14 +96,14 @@ export function WorkflowPage() {
   ];
 
   const agentOptions: SelectOption[] =
-    enabledAgents.length > 0
-      ? enabledAgents.map((agent) => ({
+    executorAgents.length > 0
+      ? executorAgents.map((agent) => ({
           value: agent.id,
           label: agent.isDefault
             ? `${agent.name} (${t('agents.defaultBadge')})`
             : agent.name,
         }))
-      : [{ value: '', label: t('workflow.agent.none'), disabled: true }];
+      : [{ value: '', label: t('workflow.agent.noExecutor'), disabled: true }];
 
   const handleProjectChange = (value: string) => {
     setProjectId(value);
@@ -89,14 +111,15 @@ export function WorkflowPage() {
     setApiError(null);
     const project = projects.find((item) => item.id === value);
     const preferred = project?.defaultAgentId
-      ? enabledAgents.find((agent) => agent.id === project.defaultAgentId)
+      ? executorAgents.find((agent) => agent.id === project.defaultAgentId)
       : undefined;
-    const fallback = preferred ?? enabledAgents.find((agent) => agent.isDefault) ?? enabledAgents[0];
+    const fallback =
+      preferred ?? executorAgents.find((agent) => agent.isDefault) ?? executorAgents[0];
     if (fallback) setAgentId(fallback.id);
   };
 
   const submit = async () => {
-    if (submitting) return;
+    if (submitting || executorAgents.length === 0) return;
     const missingProject = !projectId;
     const missingRequirement = requirement.trim().length === 0;
     setProjectError(missingProject);
@@ -110,6 +133,7 @@ export function WorkflowPage() {
         projectId,
         agentId: agentId || undefined,
         requirement: requirement.trim(),
+        difficulty,
       });
       setRequirement('');
     } catch (err) {
@@ -175,13 +199,13 @@ export function WorkflowPage() {
               label={t('workflow.agent.label')}
               value={agentId}
               options={agentOptions}
-              disabled={enabledAgents.length === 0}
+              disabled={executorAgents.length === 0}
               onChange={(event) => {
                 setAgentId(event.target.value);
                 setApiError(null);
               }}
               hint={
-                enabledAgents.length === 0 ? t('workflow.agent.unavailable') : undefined
+                executorAgents.length === 0 ? t('workflow.agent.noExecutor') : undefined
               }
             />
           </div>
@@ -214,6 +238,25 @@ export function WorkflowPage() {
                 {t('demand.validation.requirementRequired')}
               </p>
             ) : null}
+            <div className="workflow-difficulty">
+              <div className="workflow-difficulty-control">
+                <span className="field-label">{t('workflow.difficulty.label')}</span>
+                <SegmentedControl
+                  label={t('workflow.difficulty.label')}
+                  value={difficulty}
+                  options={DIFFICULTY_OPTIONS.map((option) => ({
+                    value: option.value,
+                    label: t(option.labelKey),
+                  }))}
+                  onChange={setDifficulty}
+                />
+              </div>
+              <p className="workflow-estimate">
+                {t('workflow.estimate.value', {
+                  tokens: estimateTokens(difficulty, requirement).toLocaleString(locale),
+                })}
+              </p>
+            </div>
             <p id="workflow-requirement-hint" className="workflow-keyhint">
               <kbd className="keycap">{t('workflow.keycap')}</kbd>
               <span>{t('workflow.submitHintSuffix')}</span>
@@ -223,7 +266,11 @@ export function WorkflowPage() {
           <ErrorNotice error={apiError} />
 
           <div className="form-actions">
-            <Button type="submit" variant="primary" disabled={submitting}>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={submitting || executorAgents.length === 0}
+            >
               {submitting ? t('workflow.submitting') : t('workflow.submit')}
             </Button>
           </div>

@@ -2,6 +2,7 @@ import { parseCapabilities, parseVersionLine, type AgentAdapter } from './types'
 
 export const hermesAdapter: AgentAdapter = {
   kind: 'hermes', name: 'Hermes', commands: ['hermes'],
+  probeTimeoutMs: 15000,
   // Python 警告可能先输出自身版本，优先读取 Hermes 标识后的版本。
   parseVersion(output) {
     const version = output.match(/Hermes Agent\s+v?(\d+\.\d+\.\d+(?:[-+][\w.-]+)?)/i)

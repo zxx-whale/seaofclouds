@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { AgentDto, AppConfig, DemandDto, DemandLog, OutputLocale, PlanDto } from '../../shared/types'
+import type { AgentDto, AppConfig, DemandDto, DemandLog, LogLevel, OutputLocale, PlanDto } from '../../shared/types'
 import { runCli, type CliResult } from './agentAdapters/demandCli'
 import { AttemptLog, logPath, redact } from './demandLog'
 import { DemandError } from './demandMachine'
@@ -17,9 +17,9 @@ export interface RunnerConfig {
   hook: string
   fake: string
   locale: () => OutputLocale
-  runtime: () => { concurrency: number; timeouts: NonNullable<AppConfig['timeouts']> }
+  runtime: () => { concurrency: number; logLevel?: LogLevel; timeouts: NonNullable<AppConfig['timeouts']> }
   log: (payload: DemandLog) => void
-  updated: (d: DemandDto) => void
+  updated: (d: DemandDto, previous?: DemandDto | null) => void
 }
 type Context = { agent: AgentDto; description: string; techStack: string; ignoreDirs: string[] }
 type Job = { controller: AbortController; attempt?: string; finished: Promise<void> }
@@ -30,10 +30,11 @@ export class DemandRunner {
   private closing = false
 
   constructor(private store: DemandStore, readonly broker: PermissionBroker, private config: RunnerConfig,
-    private context: (d: DemandDto) => Context) {}
+    private context: (d: DemandDto, phase: Phase, plan: PlanDto | null) => Context) {}
 
   log(id: string, attempt = id) {
-    return new AttemptLog(logPath(this.config.dataDir, id, attempt), attempt, this.config.log)
+    return new AttemptLog(logPath(this.config.dataDir, id, attempt), attempt, this.config.log,
+      () => this.config.runtime().logLevel ?? 'info')
   }
 
   run(d: DemandDto) {
@@ -79,27 +80,30 @@ export class DemandRunner {
     const ms = phase === 'plan' ? timeouts.planMs ?? 600000 :
       phase === 'execute' ? timeouts.executeMs ?? 3600000 : timeouts.verifyMs ?? 900000
     const attempt = phase === 'plan' ? undefined : randomUUID()
-    job.attempt = attempt
+    job.attempt = undefined
     const log = this.log(d.id, attempt)
     const locale = phase === 'plan' ? config.locale() : plan!.locale
     const { controller } = job
     const stage: Stage = { log, controller, detail: null }
-    if (attempt) store.startAttempt(plan!, phase === 'execute' ? 'EXECUTE' : 'VERIFY', attempt, log.path)
-    config.updated(store.demand(d.id))
     const timer = setTimeout(() => {
       controller.abort('TIMEOUT')
       if (attempt) this.broker.close(attempt)
     }, ms)
     try {
+      const { agent, description, techStack, ignoreDirs } = this.context(d, phase, plan)
+      if (attempt) {
+        store.startAttempt(plan!, agent.id, phase === 'execute' ? 'EXECUTE' : 'VERIFY', attempt, log.path)
+        job.attempt = attempt
+      }
+      config.updated(d)
       log.app(`${phase}Started`)
-      const { agent, description, techStack, ignoreDirs } = this.context(d)
       const context: PromptContext = { description, techStack, ignoreDirs, requirement: d.requirement, plan: plan ?? undefined,
         feedback: phase === 'plan' ? plan?.rejectReason : undefined }
       const invoke = async (bridge?: Record<string, string>) => {
         const result = await runCli({ ...config, agent, phase, cwd: d.projectPath, bridge, log,
           signal: controller.signal, prompt: buildPrompt(phase, locale, context) })
         stage.result = result
-        store.usage(d, attempt ?? null, result.usage)
+        store.usage(d.id, agent.id, attempt ?? null, result.usage)
         controller.signal.throwIfAborted()
         if (result.failed) {
           stage.detail = 'CLI_EXIT_' + (result.exitCode ?? 'SIGNAL')
@@ -123,7 +127,7 @@ export class DemandRunner {
           try {
             if (phase === 'plan') {
               const parsed = parsePlan(raw)
-              save = () => store.savePlan(d, locale, parsed)
+              save = () => store.savePlan(d, agent.id, locale, parsed)
             } else {
               const report = parseReport(raw, plan!.acceptance)
               save = () => store.saveReport(plan!, attempt!, report)
@@ -143,18 +147,19 @@ export class DemandRunner {
       }
     } catch (error) {
       const reason = controller.signal.reason
+      const role = error instanceof DemandError && error.code === 'demand.roleMissing' ? error.params?.role : undefined
       const event = reason === 'ABORTED' ? 'abort' : reason === 'TIMEOUT' ? 'timeout' : reason === 'APP_CRASH' ? 'crash'
-        : phase === 'plan' ? 'planFailed' : 'failed'
-      const detail = stage.detail ?? (error instanceof DemandError ? error.code : null)
+        : role ? 'roleMissing' : phase === 'plan' ? 'planFailed' : 'failed'
+      const detail = role ? String(role) : stage.detail ?? (error instanceof DemandError ? error.code : null)
       store.db.transaction(() => {
         store.move(d.id, event, detail)
-        if (attempt) store.finishAttempt(attempt, stage.result, reason ?? store.demand(d.id).failureCode, detail)
+        if (job.attempt) store.finishAttempt(job.attempt, stage.result, reason ?? store.demand(d.id).failureCode, detail)
       })()
       if (attempt) log.app(event === 'abort' ? 'aborted' : 'executeFailed', 'error')
     } finally {
       clearTimeout(timer)
       log.flush()
-      config.updated(store.demand(d.id))
+      config.updated(store.demand(d.id), d)
     }
   }
 

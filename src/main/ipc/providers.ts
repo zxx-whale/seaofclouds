@@ -1,7 +1,7 @@
 import { ipcMain } from 'electron'
 import type Database from 'better-sqlite3'
 import { M2_IPC_CHANNELS } from '../../shared/constants'
-import { envKeysSchema, providerInputSchema, providerTestInputSchema } from '../../shared/schemas'
+import { envKeysSchema, providerTestInputSchema } from '../../shared/schemas'
 import type { ApiResult } from '../../shared/types'
 import { errorCode, fail, ok } from '../services/apiResult'
 import { ProviderService } from '../services/providerService'
@@ -20,7 +20,7 @@ export function registerProvidersIpc(db: Database.Database): void {
   ipcMain.handle(M2_IPC_CHANNELS.providersEnvAvailable, (_event, keys: unknown) => handle(() =>
     service.envAvailable(envKeysSchema.parse(keys))))
   ipcMain.handle(M2_IPC_CHANNELS.providersList, () => handle(() => service.list()))
-  ipcMain.handle(M2_IPC_CHANNELS.providersSave, (_event, input: unknown) => handle(() => service.save(providerInputSchema.parse(input))))
+  ipcMain.handle(M2_IPC_CHANNELS.providersSave, (_event, input: unknown) => handle(() => service.save(input)))
   ipcMain.handle(M2_IPC_CHANNELS.providersRemove, (_event, id: unknown) => handle(() => service.remove(String(id))))
   ipcMain.handle(M2_IPC_CHANNELS.providersTest, (_event, input: unknown) => handle(() => service.test(providerTestInputSchema.parse(input))))
   ipcMain.handle(M2_IPC_CHANNELS.providersFetchModels, (_event, input: unknown) => handle(() => service.fetchModels(providerTestInputSchema.parse(input))))

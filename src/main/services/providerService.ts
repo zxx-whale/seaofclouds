@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import { providerSlugSchema, providerTestInputSchema } from '../../shared/schemas'
+import { providerInputSchema, providerSlugSchema, providerTestInputSchema } from '../../shared/schemas'
 import { providerPresets } from '../../shared/providerPresets'
-import type { ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult } from '../../shared/types'
+import type { ProviderDto, ProviderTestInput, ProviderTestResult } from '../../shared/types'
 import { SecretService, maskKey } from './secretService'
 import { ModelRequestError, readModels, requestModels, selectedModels } from './providerModels'
 
@@ -15,9 +15,9 @@ type ProviderRow = { id: string; name: string; kind: string; protocol: string; b
 function environmentKey(input: ProviderTestInput): string {
   const url = new URL(input.baseUrl)
   if (url.protocol !== 'https:' || url.port) return ''
+  const protocol = input.protocol === 'openai-responses' ? 'openai-compatible' : input.protocol
   const preset = providerPresets.find((item) => {
-    if (item.protocol !== input.protocol || (input.presetId && item.id !== input.presetId)) return false
-    if (item.id === 'azure') return url.hostname.endsWith('.openai.azure.com')
+    if (item.protocol !== protocol || (input.presetId && item.id !== input.presetId)) return false
     return item.defaultBaseUrl && new URL(item.defaultBaseUrl).origin === url.origin
   })
   return preset?.envKey ? process.env[preset.envKey]?.trim() ?? '' : ''
@@ -45,7 +45,8 @@ export class ProviderService {
     return Object.fromEntries(keys.map((key) => [key, Boolean(process.env[key]?.trim())]))
   }
 
-  save(input: ProviderInput): ProviderDto {
+  save(value: unknown): ProviderDto {
+    const input = providerInputSchema.parse(value)
     const apiKey = input.apiKey?.trim()
     if (apiKey && !this.secrets.isAvailable()) throw Object.assign(new Error('secure storage unavailable'), { code: 'secret.unavailable' })
     const now = new Date().toISOString()

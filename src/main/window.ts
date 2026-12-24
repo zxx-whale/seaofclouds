@@ -2,6 +2,7 @@ import { app, BrowserWindow, type Event } from 'electron'
 import { join } from 'node:path'
 import { translate } from '../shared/i18n'
 import { i18nService } from './services/i18nService'
+import { settingsService } from './services/settingsService'
 
 let mainWindow: BrowserWindow | null = null
 let quitting = false
@@ -52,10 +53,13 @@ export function createMainWindow(smoke = false): BrowserWindow {
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('close', (event: Event) => {
-    if (!smoke && !quitting) {
-      event.preventDefault()
-      mainWindow?.hide()
+    if (smoke || quitting) return
+    if (!settingsService.getRuntime().closeToTray) {
+      app.quit()
+      return
     }
+    event.preventDefault()
+    mainWindow?.hide()
   })
   mainWindow.on('closed', () => { mainWindow = null })
   if (smoke) {

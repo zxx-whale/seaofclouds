@@ -9,7 +9,7 @@ import type { parseReport } from './reportParser'
 import type { CliResult } from './agentAdapters/demandCli'
 
 const columns = `id,project_id projectId,project_name projectName,project_path projectPath,
-  agent_id agentId,agent_name agentName,title,requirement,status,stage,plan_reject_count planRejectCount,
+  agent_id agentId,agent_name agentName,title,requirement,difficulty,estimated_tokens estimatedTokens,status,stage,plan_reject_count planRejectCount,
   exec_retry_count execRetryCount,failure_code failureCode,failure_detail failureDetail,
   failure_step failureStep,failed_at failedAt,current_plan_id currentPlanId,rolled_back_at rolledBackAt,
   ui_locale uiLocale,title_locale titleLocale,created_at createdAt,updated_at updatedAt,finished_at finishedAt`
@@ -47,18 +47,18 @@ export class DemandStore {
   }
 
   latestPlan(id: string): PlanDto | null {
-    const row = this.db.prepare(`SELECT id,demand_id demandId,version,locale,reject_reason rejectReason,summary,
+    const row = this.db.prepare(`SELECT id,demand_id demandId,agent_id agentId,version,locale,reject_reason rejectReason,summary,
       content_md contentMd,steps_json steps,acceptance_json acceptance,risks_json risks,created_at createdAt
       FROM plans WHERE demand_id=? ORDER BY version DESC LIMIT 1`).get(id) as
       (Omit<PlanDto, 'steps' | 'acceptance' | 'risks'> & { steps: string; acceptance: string; risks: string }) | undefined
     return row ? { ...row, steps: JSON.parse(row.steps), acceptance: JSON.parse(row.acceptance), risks: JSON.parse(row.risks) } : null
   }
 
-  savePlan(d: DemandDto, locale: OutputLocale, plan: ReturnType<typeof parsePlan>) {
+  savePlan(d: DemandDto, agentId: string, locale: OutputLocale, plan: ReturnType<typeof parsePlan>) {
     const id = randomUUID()
     const version = (this.latestPlan(d.id)?.version ?? 0) + 1
-    this.db.prepare(`INSERT INTO plans(id,demand_id,version,locale,summary,content_md,steps_json,acceptance_json,risks_json,created_at)
-      VALUES(?,?,?,?,?,?,?,?,?,?)`).run(id, d.id, version, locale, plan.summary, plan.contentMd,
+    this.db.prepare(`INSERT INTO plans(id,demand_id,agent_id,version,locale,summary,content_md,steps_json,acceptance_json,risks_json,created_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?)`).run(id, d.id, agentId, version, locale, plan.summary, plan.contentMd,
       JSON.stringify(plan.steps), JSON.stringify(plan.acceptance), JSON.stringify(plan.risks), new Date().toISOString())
     this.db.prepare('UPDATE demands SET title=?,title_locale=?,current_plan_id=? WHERE id=?')
       .run(plan.title?.trim() || d.title, locale, id, d.id)
@@ -73,15 +73,15 @@ export class DemandStore {
   }
 
   attempts(id: string) {
-    return this.db.prepare(`SELECT id,demand_id demandId,plan_id planId,kind,attempt_no attemptNo,status,exit_code exitCode,
+    return this.db.prepare(`SELECT id,demand_id demandId,agent_id agentId,plan_id planId,kind,attempt_no attemptNo,status,exit_code exitCode,
       error_code errorCode,error_detail errorDetail,started_at startedAt,ended_at endedAt,duration_ms durationMs,
       log_path logPath,diff_path diffPath,locale FROM attempts WHERE demand_id=? ORDER BY attempt_no`).all(id) as AttemptDto[]
   }
 
-  startAttempt(plan: PlanDto, kind: AttemptDto['kind'], id: string, path: string) {
-    this.db.prepare(`INSERT INTO attempts(id,demand_id,plan_id,kind,attempt_no,status,started_at,log_path,locale)
-      VALUES(?,?,?,?,(SELECT COALESCE(MAX(attempt_no),0)+1 FROM attempts WHERE demand_id=?),'RUNNING',?,?,?)`)
-      .run(id, plan.demandId, plan.id, kind, plan.demandId, new Date().toISOString(), path, plan.locale)
+  startAttempt(plan: PlanDto, agentId: string, kind: AttemptDto['kind'], id: string, path: string) {
+    this.db.prepare(`INSERT INTO attempts(id,demand_id,agent_id,plan_id,kind,attempt_no,status,started_at,log_path,locale)
+      VALUES(?,?,?,?,?,(SELECT COALESCE(MAX(attempt_no),0)+1 FROM attempts WHERE demand_id=?),'RUNNING',?,?,?)`)
+      .run(id, plan.demandId, agentId, plan.id, kind, plan.demandId, new Date().toISOString(), path, plan.locale)
   }
 
   finishAttempt(id: string, result: CliResult | undefined, code: string | null, detail: string | null) {
@@ -92,11 +92,11 @@ export class DemandStore {
       .run(status, result?.exitCode ?? null, code, detail, ended, ended, id)
   }
 
-  usage(d: DemandDto, id: string | null, usage: CliResult['usage']) {
+  usage(demandId: string, agentId: string, id: string | null, usage: CliResult['usage']) {
     if (!usage) return
     const { input, output, cached, model } = usage
     this.db.prepare(`INSERT INTO usage_records(id,demand_id,attempt_id,agent_id,model,input_tokens,output_tokens,cached_tokens,recorded_at)
-      VALUES(?,?,?,?,?,?,?,?,?)`).run(randomUUID(), d.id, id, d.agentId, model, input, output, cached, new Date().toISOString())
+      VALUES(?,?,?,?,?,?,?,?,?)`).run(randomUUID(), demandId, id, agentId, model, input, output, cached, new Date().toISOString())
     if (id) this.db.prepare(`UPDATE attempts SET token_input=COALESCE(token_input,0)+?,token_output=COALESCE(token_output,0)+?,
       token_cached=COALESCE(token_cached,0)+?,model=? WHERE id=?`).run(input, output, cached, model, id)
   }

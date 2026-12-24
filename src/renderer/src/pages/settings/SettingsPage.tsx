@@ -1,7 +1,20 @@
-import { SegmentedControl, useToast } from '../../components/ui';
+import { useEffect, useState } from 'react';
+import { Download } from 'lucide-react';
+import { Button, SegmentedControl, Switch, useToast } from '../../components/ui';
 import { useT } from '../../i18n/I18nProvider';
-import type { AppLanguage, AppSettings, FontSize, Theme } from '../../lib/ipc';
+import {
+  apiErrorDetail,
+  exportDiagnostics,
+  type AppLanguage,
+  type FontSize,
+  type SettingsPatch,
+  type Theme,
+} from '../../lib/ipc';
+import type { MessageKey } from '../../../../shared/i18n';
 import { useSettingsStore } from '../../stores/settingsStore';
+
+type LogLevel = 'debug' | 'info' | 'warn' | 'error';
+type NotificationKey = 'onSuccess' | 'onFailure' | 'onAwaitingAcceptance';
 
 const THEME_OPTIONS: readonly { value: Theme; labelKey: 'theme.light' | 'theme.dark' | 'theme.system' }[] = [
   { value: 'light', labelKey: 'theme.light' },
@@ -33,20 +46,162 @@ const LANGUAGE_OPTIONS: readonly {
   { value: 'en-US', labelKey: 'settings.appearance.language.enUS' },
 ];
 
+const LOG_LEVEL_OPTIONS: readonly { value: LogLevel; labelKey: MessageKey }[] = [
+  { value: 'debug', labelKey: 'settings.runtime.logLevel.debug' },
+  { value: 'info', labelKey: 'settings.runtime.logLevel.info' },
+  { value: 'warn', labelKey: 'settings.runtime.logLevel.warn' },
+  { value: 'error', labelKey: 'settings.runtime.logLevel.error' },
+];
+
+const NOTIFICATION_ROWS: readonly {
+  key: NotificationKey;
+  labelKey: MessageKey;
+  descKey: MessageKey;
+}[] = [
+  {
+    key: 'onSuccess',
+    labelKey: 'settings.notifications.onSuccess',
+    descKey: 'settings.notifications.onSuccess.desc',
+  },
+  {
+    key: 'onFailure',
+    labelKey: 'settings.notifications.onFailure',
+    descKey: 'settings.notifications.onFailure.desc',
+  },
+  {
+    key: 'onAwaitingAcceptance',
+    labelKey: 'settings.notifications.onAwaitingAcceptance',
+    descKey: 'settings.notifications.onAwaitingAcceptance.desc',
+  },
+];
+
+interface NumberSettingProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  unit?: string;
+  invalidMessage: string;
+  onCommit: (value: number) => Promise<boolean>;
+}
+
+function NumberSetting({
+  label,
+  value,
+  min,
+  max,
+  unit,
+  invalidMessage,
+  onCommit,
+}: NumberSettingProps) {
+  const { toast } = useToast();
+  const [text, setText] = useState(String(value));
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setText(String(value));
+  }, [value]);
+
+  const commit = async () => {
+    if (busy) return;
+    const trimmed = text.trim();
+    const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
+    if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
+      setText(String(value));
+      toast({ title: invalidMessage, variant: 'error' });
+      return;
+    }
+    if (parsed === value) {
+      setText(String(value));
+      return;
+    }
+    setBusy(true);
+    const ok = await onCommit(parsed);
+    setBusy(false);
+    if (!ok) setText(String(value));
+  };
+
+  return (
+    <span className="settings-number">
+      <input
+        type="text"
+        inputMode="numeric"
+        className="field-control settings-number-input"
+        value={text}
+        disabled={busy}
+        aria-label={label}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={() => void commit()}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            void commit();
+          }
+        }}
+      />
+      {unit ? <span className="settings-unit">{unit}</span> : null}
+    </span>
+  );
+}
+
 export function SettingsPage() {
   const { t, locale } = useT();
   const snapshot = useSettingsStore((s) => s.snapshot);
   const update = useSettingsStore((s) => s.update);
   const { toast } = useToast();
+  const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
 
   if (!snapshot) return null;
 
   const { settings } = snapshot;
+  const notifications = snapshot.notifications ?? {
+    onSuccess: true,
+    onFailure: true,
+    onAwaitingAcceptance: true,
+  };
+  const runtime = snapshot.runtime ?? {
+    agentConcurrency: 1,
+    closeToTray: true,
+    autoStart: false,
+    logLevel: 'info' as LogLevel,
+  };
+  const timeouts = snapshot.timeouts ?? {
+    planMs: 600000,
+    executeMs: 3600000,
+    verifyMs: 900000,
+    permissionConfirmMs: 300000,
+  };
 
-  const save = (patch: Partial<AppSettings>) => {
-    void update(patch).catch(() => {
-      toast({ title: t('errors.settings.updateFailed'), variant: 'error' });
-    });
+  const applyPatch = async (patch: SettingsPatch): Promise<boolean> => {
+    try {
+      await update(patch);
+      return true;
+    } catch (err) {
+      toast({
+        title: t('errors.settings.updateFailed'),
+        description: apiErrorDetail(err),
+        variant: 'error',
+      });
+      return false;
+    }
+  };
+
+  const handleExportDiagnostics = async () => {
+    if (exportingDiagnostics) return;
+    setExportingDiagnostics(true);
+    try {
+      const result = await exportDiagnostics();
+      if (!result) return;
+      toast({ title: t('settings.diagnostics.success', { path: result.path }) });
+    } catch (err) {
+      toast({
+        title: t('settings.diagnostics.failed'),
+        description: apiErrorDetail(err),
+        variant: 'error',
+      });
+    } finally {
+      setExportingDiagnostics(false);
+    }
   };
 
   const resolvedLocaleName =
@@ -54,51 +209,217 @@ export function SettingsPage() {
       ? t('settings.appearance.language.zhCN')
       : t('settings.appearance.language.enUS');
 
+  const minutesOf = (ms: number) => Math.round(ms / 60000);
+  const timeoutInvalid = t('settings.timeouts.invalid');
+  const concurrencyInvalid = t('settings.runtime.agentConcurrency.invalid');
+
   return (
-    <section className="settings-card" aria-labelledby="settings-appearance-title">
-      <h2 id="settings-appearance-title" className="section-title">
-        {t('settings.appearance.title')}
-      </h2>
-      <div className="settings-rows">
-        <div className="settings-row">
-          <div className="settings-row-label">
-            <span className="settings-label">{t('settings.appearance.language')}</span>
-            <span className="settings-hint">
-              {t('settings.appearance.language.current', { locale: resolvedLocaleName })}
-            </span>
+    <div className="settings-page">
+      <section className="settings-card" aria-labelledby="settings-appearance-title">
+        <h2 id="settings-appearance-title" className="section-title">
+          {t('settings.appearance.title')}
+        </h2>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.appearance.language')}</span>
+              <span className="settings-hint">
+                {t('settings.appearance.language.current', { locale: resolvedLocaleName })}
+              </span>
+            </div>
+            <SegmentedControl
+              label={t('settings.appearance.language')}
+              value={settings.language}
+              options={LANGUAGE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              onChange={(language) => void applyPatch({ language })}
+            />
           </div>
-          <SegmentedControl
-            label={t('settings.appearance.language')}
-            value={settings.language}
-            options={LANGUAGE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-            onChange={(language) => save({ language })}
-          />
-        </div>
 
-        <div className="settings-row">
-          <div className="settings-row-label">
-            <span className="settings-label">{t('settings.appearance.theme')}</span>
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.appearance.theme')}</span>
+            </div>
+            <SegmentedControl
+              label={t('settings.appearance.theme')}
+              value={settings.theme}
+              options={THEME_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              onChange={(theme) => void applyPatch({ theme })}
+            />
           </div>
-          <SegmentedControl
-            label={t('settings.appearance.theme')}
-            value={settings.theme}
-            options={THEME_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-            onChange={(theme) => save({ theme })}
-          />
-        </div>
 
-        <div className="settings-row">
-          <div className="settings-row-label">
-            <span className="settings-label">{t('settings.appearance.fontSize')}</span>
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.appearance.fontSize')}</span>
+            </div>
+            <SegmentedControl
+              label={t('settings.appearance.fontSize')}
+              value={settings.fontSize}
+              options={FONT_SIZE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              onChange={(fontSize) => void applyPatch({ fontSize })}
+            />
           </div>
-          <SegmentedControl
-            label={t('settings.appearance.fontSize')}
-            value={settings.fontSize}
-            options={FONT_SIZE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-            onChange={(fontSize) => save({ fontSize })}
-          />
         </div>
-      </div>
-    </section>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-notifications-title">
+        <h2 id="settings-notifications-title" className="section-title">
+          {t('settings.sections.notifications')}
+        </h2>
+        <div className="settings-rows">
+          {NOTIFICATION_ROWS.map((row) => (
+            <div key={row.key} className="settings-row">
+              <div className="settings-row-label">
+                <span className="settings-label">{t(row.labelKey)}</span>
+                <span className="settings-hint">{t(row.descKey)}</span>
+              </div>
+              <Switch
+                checked={Boolean(notifications[row.key])}
+                onCheckedChange={(checked) =>
+                  void applyPatch({ notifications: { ...notifications, [row.key]: checked } })
+                }
+                aria-label={t(row.labelKey)}
+              />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-runtime-title">
+        <h2 id="settings-runtime-title" className="section-title">
+          {t('settings.sections.runtime')}
+        </h2>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.runtime.closeToTray')}</span>
+              <span className="settings-hint">{t('settings.runtime.closeToTray.desc')}</span>
+            </div>
+            <Switch
+              checked={Boolean(runtime.closeToTray)}
+              onCheckedChange={(checked) =>
+                void applyPatch({ runtime: { closeToTray: checked } })
+              }
+              aria-label={t('settings.runtime.closeToTray')}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.runtime.autoStart')}</span>
+              <span className="settings-hint">{t('settings.runtime.autoStart.desc')}</span>
+            </div>
+            <Switch
+              checked={Boolean(runtime.autoStart)}
+              onCheckedChange={(checked) => void applyPatch({ runtime: { autoStart: checked } })}
+              aria-label={t('settings.runtime.autoStart')}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.runtime.agentConcurrency')}</span>
+              <span className="settings-hint">{t('settings.runtime.agentConcurrency.desc')}</span>
+            </div>
+            <NumberSetting
+              label={t('settings.runtime.agentConcurrency')}
+              value={runtime.agentConcurrency}
+              min={1}
+              max={10}
+              invalidMessage={concurrencyInvalid}
+              onCommit={(next) => applyPatch({ runtime: { agentConcurrency: next } })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.runtime.logLevel')}</span>
+              <span className="settings-hint">{t('settings.runtime.logLevel.desc')}</span>
+            </div>
+            <SegmentedControl
+              label={t('settings.runtime.logLevel')}
+              value={runtime.logLevel}
+              options={LOG_LEVEL_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
+              onChange={(logLevel) => void applyPatch({ runtime: { logLevel } })}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-timeouts-title">
+        <h2 id="settings-timeouts-title" className="section-title">
+          {t('settings.sections.timeouts')}
+        </h2>
+        <p className="settings-section-hint">{t('settings.timeouts.hint')}</p>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.timeouts.plan')}</span>
+            </div>
+            <NumberSetting
+              label={t('settings.timeouts.plan')}
+              value={minutesOf(timeouts.planMs)}
+              min={1}
+              max={1440}
+              unit={t('settings.timeouts.minutes')}
+              invalidMessage={timeoutInvalid}
+              onCommit={(minutes) => applyPatch({ timeouts: { planMs: minutes * 60000 } })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.timeouts.execute')}</span>
+            </div>
+            <NumberSetting
+              label={t('settings.timeouts.execute')}
+              value={minutesOf(timeouts.executeMs)}
+              min={1}
+              max={1440}
+              unit={t('settings.timeouts.minutes')}
+              invalidMessage={timeoutInvalid}
+              onCommit={(minutes) => applyPatch({ timeouts: { executeMs: minutes * 60000 } })}
+            />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.timeouts.verify')}</span>
+            </div>
+            <NumberSetting
+              label={t('settings.timeouts.verify')}
+              value={minutesOf(timeouts.verifyMs)}
+              min={1}
+              max={1440}
+              unit={t('settings.timeouts.minutes')}
+              invalidMessage={timeoutInvalid}
+              onCommit={(minutes) => applyPatch({ timeouts: { verifyMs: minutes * 60000 } })}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-diagnostics-title">
+        <h2 id="settings-diagnostics-title" className="section-title">
+          {t('settings.sections.diagnostics')}
+        </h2>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-hint">{t('settings.diagnostics.description')}</span>
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => void handleExportDiagnostics()}
+              disabled={exportingDiagnostics}
+            >
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+              {exportingDiagnostics
+                ? t('settings.diagnostics.exporting')
+                : t('settings.diagnostics.export')}
+            </Button>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 }

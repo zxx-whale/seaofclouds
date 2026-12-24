@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bot, Plus, RefreshCw } from 'lucide-react';
+import { Bot, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   Button,
   Dialog,
@@ -12,10 +12,11 @@ import {
   apiErrorDetail,
   apiErrorMessage,
   pickFile,
-  type AgentCapabilities,
   type AgentDto,
+  type AgentRole,
   type AgentTestResult,
 } from '../../lib/ipc';
+import { AGENT_ROLES } from '../../../../shared/agentRoles';
 import type { MessageKey } from '../../../../shared/i18n';
 import { useAgentStore } from '../../stores/agentStore';
 
@@ -35,12 +36,27 @@ const SUGGESTION_KEY: Record<string, MessageKey> = {
   auth: 'agents.suggestion.auth',
 };
 
-const PERMISSION_ITEMS: readonly { key: keyof AgentCapabilities; labelKey: MessageKey }[] = [
-  { key: 'streamingJson', labelKey: 'agents.capability.streaming' },
-  { key: 'structuredOutput', labelKey: 'agents.capability.toolCall' },
-  { key: 'readonlyPlan', labelKey: 'agents.capability.readonlyPlan' },
-  { key: 'permissionHook', labelKey: 'agents.capability.permissionHook' },
-];
+const ROLE_LABEL_KEY: Record<AgentRole, MessageKey> = {
+  decide: 'agents.role.decide',
+  deploy: 'agents.role.deploy',
+  execute: 'agents.role.execute',
+  verify: 'agents.role.verify',
+};
+
+const ROLE_TITLE_KEY: Record<AgentRole, MessageKey> = {
+  decide: 'agents.roleTitle.decide',
+  deploy: 'agents.roleTitle.deploy',
+  execute: 'agents.roleTitle.execute',
+  verify: 'agents.roleTitle.verify',
+};
+
+function normalizeRoles(roles: readonly AgentRole[]): AgentRole[] {
+  return AGENT_ROLES.filter((role) => roles.includes(role));
+}
+
+function sameRoles(a: readonly AgentRole[], b: readonly AgentRole[]): boolean {
+  return a.length === b.length && AGENT_ROLES.every((role) => a.includes(role) === b.includes(role));
+}
 
 export function LocalAgentsPanel() {
   const { t } = useT();
@@ -52,17 +68,19 @@ export function LocalAgentsPanel() {
   const addManual = useAgentStore((s) => s.addManual);
   const test = useAgentStore((s) => s.test);
   const setEnabled = useAgentStore((s) => s.setEnabled);
-  const setPermissions = useAgentStore((s) => s.setPermissions);
+  const setRoles = useAgentStore((s) => s.setRoles);
   const setDefault = useAgentStore((s) => s.setDefault);
   const remove = useAgentStore((s) => s.remove);
 
   const [manualBusy, setManualBusy] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [permissionBusyIds, setPermissionBusyIds] = useState<Set<string>>(() => new Set());
   const [testResults, setTestResults] = useState<Record<string, AgentTestResult>>({});
   const [removeTarget, setRemoveTarget] = useState<AgentDto | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [rolesOpen, setRolesOpen] = useState(false);
+  const [rolesDraft, setRolesDraft] = useState<Record<string, AgentRole[]>>({});
+  const [rolesBusy, setRolesBusy] = useState(false);
 
   const notifyError = (err: unknown) => {
     toast({ title: apiErrorMessage(t, err), description: apiErrorDetail(err), variant: 'error' });
@@ -138,30 +156,50 @@ export function LocalAgentsPanel() {
     }
   };
 
-  const handlePermissionToggle = async (
-    agent: AgentDto,
-    key: keyof AgentCapabilities,
-    checked: boolean,
-  ) => {
-    const next: AgentCapabilities = {
-      streamingJson: Boolean(agent.capabilities?.streamingJson),
-      structuredOutput: Boolean(agent.capabilities?.structuredOutput),
-      readonlyPlan: Boolean(agent.capabilities?.readonlyPlan),
-      permissionHook: Boolean(agent.capabilities?.permissionHook),
-      [key]: checked,
-    };
-    setPermissionBusyIds((prev) => new Set(prev).add(agent.id));
+  const openRolesDialog = () => {
+    const draft: Record<string, AgentRole[]> = {};
+    for (const agent of agents) draft[agent.id] = normalizeRoles(agent.roles ?? []);
+    setRolesDraft(draft);
+    setRolesOpen(true);
+  };
+
+  const toggleRole = (agentId: string, role: AgentRole, checked: boolean) => {
+    setRolesDraft((prev) => {
+      const current = prev[agentId] ?? [];
+      const next = checked
+        ? current.includes(role)
+          ? current
+          : [...current, role]
+        : current.filter((item) => item !== role);
+      return { ...prev, [agentId]: next };
+    });
+  };
+
+  const handleSaveRoles = async () => {
+    if (rolesBusy) return;
+    const changed = agents
+      .map((agent) => ({
+        agent,
+        roles: normalizeRoles(rolesDraft[agent.id] ?? agent.roles ?? []),
+        original: normalizeRoles(agent.roles ?? []),
+      }))
+      .filter((item) => !sameRoles(item.roles, item.original));
+    if (changed.length === 0) {
+      toast({ title: t('agents.roles.success') });
+      setRolesOpen(false);
+      return;
+    }
+    setRolesBusy(true);
     try {
-      await setPermissions(agent.id, next);
-      toast({ title: t('agents.permissions.success') });
+      for (const item of changed) {
+        await setRoles(item.agent.id, item.roles);
+      }
+      toast({ title: t('agents.roles.success') });
+      setRolesOpen(false);
     } catch (err) {
       notifyError(err);
     } finally {
-      setPermissionBusyIds((prev) => {
-        const nextIds = new Set(prev);
-        nextIds.delete(agent.id);
-        return nextIds;
-      });
+      setRolesBusy(false);
     }
   };
 
@@ -265,6 +303,16 @@ export function LocalAgentsPanel() {
             <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
           </Button>
         </div>
+        <div className="page-toolbar-actions">
+          <Button
+            variant="secondary"
+            onClick={openRolesDialog}
+            disabled={loading || agents.length === 0}
+          >
+            <ShieldCheck size={16} strokeWidth={1.5} aria-hidden="true" />
+            {t('agents.roles.button')}
+          </Button>
+        </div>
       </div>
 
       {agents.length === 0 ? (
@@ -285,35 +333,22 @@ export function LocalAgentsPanel() {
             const kindKey = KIND_KEY[agent.kind];
             const busy = busyId === agent.id;
             const testing = testingId === agent.id;
-            const permissionBusy = permissionBusyIds.has(agent.id);
+            const roles = normalizeRoles(agent.roles ?? []);
             return (
               <li key={agent.id} className="data-row">
                 <div className="data-row-main">
                   <div className="data-row-title-line">
                     <span className="data-row-title">{agent.name}</span>
                     <span className="tag">{kindKey ? t(kindKey) : agent.kind}</span>
+                    {roles.map((role) => (
+                      <span key={role} className="tag tag--role">
+                        {t(ROLE_TITLE_KEY[role])}
+                      </span>
+                    ))}
                     {agent.isDefault ? (
                       <span className="tag tag--accent">{t('agents.defaultBadge')}</span>
                     ) : null}
                   </div>
-                  <ul className="permission-list" aria-label={t('agents.permission.label')}>
-                    {PERMISSION_ITEMS.map((item) => (
-                      <li key={item.key} className="permission-item">
-                        <span className="permission-label">{t(item.labelKey)}</span>
-                        <Switch
-                          checked={Boolean(agent.capabilities?.[item.key])}
-                          onCheckedChange={(checked) =>
-                            void handlePermissionToggle(agent, item.key, checked)
-                          }
-                          disabled={permissionBusy || busy || testing}
-                          aria-label={t('agents.permission.toggle', {
-                            name: agent.name,
-                            permission: t(item.labelKey),
-                          })}
-                        />
-                      </li>
-                    ))}
-                  </ul>
                   {renderTestStatus(agent)}
                 </div>
                 <div className="data-row-actions">
@@ -358,6 +393,70 @@ export function LocalAgentsPanel() {
           })}
         </ul>
       )}
+
+      <Dialog
+        open={rolesOpen}
+        onOpenChange={(open) => {
+          if (!open && !rolesBusy) setRolesOpen(false);
+        }}
+        title={t('agents.roles.dialog.title')}
+        description={t('agents.roles.dialog.description')}
+        contentClassName="dialog-content--wide"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setRolesOpen(false)} disabled={rolesBusy}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="primary"
+              onClick={() => void handleSaveRoles()}
+              disabled={rolesBusy}
+            >
+              {rolesBusy ? t('common.loading') : t('agents.roles.save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="role-dialog">
+          <ul className="role-agent-list">
+            {agents.map((agent) => {
+              const kindKey = KIND_KEY[agent.kind];
+              const selected = rolesDraft[agent.id] ?? [];
+              return (
+                <li key={agent.id} className="role-agent-row">
+                  <div className="role-agent-head">
+                    <span className="role-agent-name">{agent.name}</span>
+                    <span className="tag">{kindKey ? t(kindKey) : agent.kind}</span>
+                  </div>
+                  <div className="role-agent-options">
+                    {AGENT_ROLES.map((role) => {
+                      const optionId = `role-${agent.id}-${role}`;
+                      return (
+                        <label key={role} htmlFor={optionId} className="role-check">
+                          <input
+                            id={optionId}
+                            type="checkbox"
+                            className="role-checkbox"
+                            checked={selected.includes(role)}
+                            onChange={(event) => toggleRole(agent.id, role, event.target.checked)}
+                            disabled={rolesBusy}
+                            aria-label={t('agents.roles.toggleAria', {
+                              name: agent.name,
+                              role: t(ROLE_LABEL_KEY[role]),
+                            })}
+                          />
+                          <span>{t(ROLE_LABEL_KEY[role])}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="form-note role-note">{t('agents.roles.note')}</p>
+        </div>
+      </Dialog>
 
       <Dialog
         open={removeTarget !== null}

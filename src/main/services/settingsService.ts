@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, nativeTheme } from 'electron'
 import { appConfigSchema, defaultAppConfig, settingsPatchSchema } from '../../shared/schemas'
-import type { AppConfig, AppSettings, SettingsSnapshot } from '../../shared/types'
+import type { AppSettings, SettingsPatch, SettingsSnapshot } from '../../shared/types'
 import { getDataDir } from '../db'
 import { i18nService } from './i18nService'
 
@@ -11,29 +11,38 @@ export function getAppConfigPath(): string {
 }
 
 export class SettingsService {
-  private config: AppConfig = defaultAppConfig
+  private config = defaultAppConfig
 
   load(): AppSettings {
     const filePath = getAppConfigPath()
-    mkdirSync(join(getDataDir(), 'config'), { recursive: true })
-    if (!existsSync(filePath)) {
-      this.save()
-      return this.config.appearance
-    }
-    try {
-      const parsed = appConfigSchema.parse(JSON.parse(readFileSync(filePath, 'utf8')))
-      this.config = parsed
-    } catch {
+    if (existsSync(filePath)) {
+      try {
+        this.config = appConfigSchema.parse(JSON.parse(readFileSync(filePath, 'utf8')))
+      } catch {
+        this.config = defaultAppConfig
+        this.save()
+      }
+    } else {
       this.config = defaultAppConfig
       this.save()
     }
+    this.syncAutoStart()
     return this.config.appearance
   }
 
-  save(): void {
+  private syncAutoStart() {
+    if (process.env.SMOKE === '1' || process.argv.includes('--smoke')) return
+    try {
+      app.setLoginItemSettings({ openAtLogin: this.config.runtime.autoStart })
+    } catch {
+      console.warn('[settings] Login item settings are unavailable')
+    }
+  }
+
+  private save(config = this.config): void {
     const filePath = getAppConfigPath()
     mkdirSync(join(getDataDir(), 'config'), { recursive: true })
-    writeFileSync(filePath, `${JSON.stringify(this.config, null, 2)}\n`, 'utf8')
+    writeFileSync(filePath, `${JSON.stringify(config, null, 2)}\n`, 'utf8')
   }
 
   get(): AppSettings {
@@ -41,17 +50,25 @@ export class SettingsService {
   }
 
   getRuntime() {
-    return { concurrency: this.config.runtime?.agentConcurrency ?? 1, timeouts: this.config.timeouts ?? {} }
+    const { runtime, timeouts } = this.config
+    return { ...runtime, concurrency: runtime.agentConcurrency, timeouts }
   }
 
-  update(patch: Partial<AppSettings>): AppSettings {
-    const safePatch = settingsPatchSchema.parse(patch)
-    this.config = {
-      ...this.config,
-      appearance: { ...this.config.appearance, ...safePatch },
-    }
-    this.save()
-    return this.config.appearance
+  update(patch: SettingsPatch): AppSettings {
+    const { notifications, runtime, timeouts, onboardingDone, ...appearance } = settingsPatchSchema.parse(patch)
+    const old = this.config
+    const next = appConfigSchema.parse({
+      schemaVersion: old.schemaVersion,
+      appearance: { ...old.appearance, ...appearance },
+      notifications: { ...old.notifications, ...notifications },
+      runtime: { ...old.runtime, ...runtime },
+      timeouts: { ...old.timeouts, ...timeouts },
+      onboardingDone: onboardingDone ?? old.onboardingDone,
+    })
+    this.save(next)
+    this.config = next
+    if (next.runtime.autoStart !== old.runtime.autoStart) this.syncAutoStart()
+    return next.appearance
   }
 
   snapshot(): SettingsSnapshot {
@@ -60,7 +77,8 @@ export class SettingsService {
     const resolvedTheme = settings.theme === 'system'
       ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
       : settings.theme
-    return { settings, resolvedLocale, resolvedTheme }
+    const { notifications, runtime, timeouts, onboardingDone } = this.config
+    return { settings, resolvedLocale, resolvedTheme, notifications, runtime, timeouts, onboardingDone, appVersion: app.getVersion() }
   }
 }
 

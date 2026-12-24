@@ -14,6 +14,7 @@ export interface AgentAdapter {
   kind: AgentKind
   name: string
   commands: string[]
+  probeTimeoutMs?: number
   parseVersion(output: string): string | null
   parseCapabilities(help: string): AgentCapabilities
 }

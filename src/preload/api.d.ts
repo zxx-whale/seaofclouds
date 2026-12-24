@@ -1,4 +1,4 @@
-import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AppSettings, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
+import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 
 import type { DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 export interface SeaOfCloudsApi {
@@ -23,9 +23,10 @@ export interface SeaOfCloudsApi {
   onPermissionRequested(cb: (p: PermissionDto) => void): () => void
   settings: {
     get(): Promise<SettingsSnapshot>
-    update(patch: Partial<AppSettings>): Promise<SettingsSnapshot>
+    update(patch: SettingsPatch): Promise<SettingsSnapshot>
   }
   app: {
+    exportDiagnostics(): Promise<ApiResult<{ path: string } | null>>
     pickFolder(): Promise<string | null>
     pickFile(): Promise<string | null>
   }
@@ -44,6 +45,7 @@ export interface SeaOfCloudsApi {
     test(id: string): Promise<ApiResult<AgentTestResult>>
     setEnabled(id: string, enabled: boolean): Promise<ApiResult<AgentDto>>
     setPermissions(id: string, permissions: AgentCapabilities): Promise<ApiResult<AgentDto>>
+    setRoles(id: string, roles: AgentRole[]): Promise<ApiResult<AgentDto>>
     setDefault(id: string): Promise<ApiResult<AgentDto>>
     remove(id: string): Promise<ApiResult<{ id: string }>>
   }

@@ -3,7 +3,7 @@ import {
   applySettingsSnapshot,
   getSettings,
   updateSettings,
-  type AppSettings,
+  type SettingsPatch,
   type SettingsSnapshot,
 } from '../lib/ipc';
 
@@ -13,7 +13,7 @@ interface SettingsState {
   error: string | null;
   initialize: () => Promise<void>;
   applySnapshot: (snap: SettingsSnapshot) => void;
-  update: (patch: Partial<AppSettings>) => Promise<void>;
+  update: (patch: SettingsPatch) => Promise<void>;
 }
 
 export const useSettingsStore = create<SettingsState>()((set, get) => ({

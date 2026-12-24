@@ -40,22 +40,21 @@ const PRESET_LABEL_KEY: Record<string, MessageKey> = {
   xai: 'providers.preset.xai',
   mistral: 'providers.preset.mistral',
   openrouter: 'providers.preset.openrouter',
-  azure: 'providers.preset.azure',
   custom: 'providers.preset.custom',
 };
 
 const PROTOCOL_LABEL_KEY: Record<string, MessageKey> = {
   'openai-compatible': 'providers.protocol.openaiCompatible',
+  'openai-responses': 'providers.protocol.openaiResponses',
   'anthropic-messages': 'providers.protocol.anthropicMessages',
   'google-gemini': 'providers.protocol.googleGemini',
-  'azure-openai': 'providers.protocol.azureOpenai',
 };
 
-const PROTOCOL_OPTIONS: readonly { value: string; labelKey: MessageKey }[] = LLM_PROTOCOLS.map(
-  (value) => ({
-    value,
-    labelKey: PROTOCOL_LABEL_KEY[value],
-  }),
+const PROTOCOL_OPTIONS: readonly { value: string; labelKey: MessageKey }[] = LLM_PROTOCOLS.flatMap(
+  (value) => {
+    const labelKey = PROTOCOL_LABEL_KEY[value];
+    return labelKey ? [{ value, labelKey }] : [];
+  },
 );
 
 const PROVIDER_ID_PATTERN = /^[a-z][a-z0-9-]*$/;

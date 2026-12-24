@@ -42,6 +42,7 @@ export const FAILURE_CODE_KEY: Record<string, MessageKey> = {
   APP_CRASH: 'errors.APP_CRASH',
   TIMEOUT: 'errors.TIMEOUT',
   LEGACY: 'errors.LEGACY',
+  'demand.roleMissing': 'errors.demand.roleMissing',
 };
 
 export const RISK_TYPE_KEY: Record<PermissionDto['riskType'], MessageKey> = {

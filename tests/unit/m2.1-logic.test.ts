@@ -7,7 +7,7 @@ import { contextBridge, ipcMain, ipcRenderer } from 'electron'
 import type { SeaOfCloudsApi } from '../../src/preload/api'
 import { registerAgentsIpc } from '../../src/main/ipc/agents'
 import { registerProvidersIpc } from '../../src/main/ipc/providers'
-import { initialMigrationSql } from '../../src/main/db/migrationSql'
+import { initialMigrationSql, m3MigrationSql, m4MigrationSql } from '../../src/main/db/migrationSql'
 import { dshAdapter, emptyCapabilities, hermesAdapter, workBuddyPaths } from '../../src/main/services/agentAdapters'
 import { AgentRegistry } from '../../src/main/services/agentRegistry'
 import { extractModels, normalizeModelsUrl, readModels, selectedModels } from '../../src/main/services/providerModels'
@@ -29,7 +29,7 @@ vi.mock('electron', () => ({
 
 function memoryDatabase() {
   const db = new DatabaseSync(':memory:')
-  db.exec(initialMigrationSql)
+  db.exec(initialMigrationSql + m3MigrationSql + m4MigrationSql)
   // 服务使用 better-sqlite3 的 transaction(fn)() 调用形式。
   return Object.assign(db, {
     transaction: (work: () => void) => () => {
@@ -63,6 +63,10 @@ describe('M2.1 IPC', () => {
       vi.stubEnv('SOF_WORKBUDDY_PATH', path)
       const agent = await api.agents.addManual(path)
       if (!agent.ok) throw new Error(agent.error.code)
+      expect(agent.data.roles).toEqual(['execute'])
+      expect(await api.agents.setRoles(agent.data.id, ['verify', 'verify'])).toMatchObject({ ok: true, data: { roles: ['verify'] } })
+      expect(await invoke('agents:setRoles', agent.data.id, ['invalid'])).toEqual({ ok: false, error: { code: 'unknown' } })
+      expect(await api.agents.list()).toMatchObject({ data: [{ roles: ['verify'] }] })
       const permissions = { ...emptyCapabilities(), structuredOutput: true }
       expect(await api.agents.setPermissions(agent.data.id, permissions)).toMatchObject({ ok: true, data: { capabilities: permissions } })
       expect(await api.agents.list()).toMatchObject({ ok: true, data: [{ capabilities: permissions }] })
@@ -81,6 +85,11 @@ describe('M2.1 IPC', () => {
 })
 
 describe('M2.1 Agent', () => {
+  it('仅 Hermes 延长探测超时，其他适配器沿用默认值', () => {
+    expect(hermesAdapter.probeTimeoutMs).toBe(15000)
+    expect(dshAdapter.probeTimeoutMs).toBeUndefined()
+  })
+
   it('reads prerelease and Hermes versions after Python warnings', () => {
     expect(dshAdapter.parseVersion('0.1.1-rc.2')).toBe('0.1.1-rc.2')
     expect(hermesAdapter.parseVersion('Warning: Python 3.14.0')).toBeNull()
@@ -106,9 +115,10 @@ describe('M2.1 Agent', () => {
       expect(agentPermissionsSchema.safeParse({ ...edited, readonlyPlan: 1 }).success).toBe(false)
       expect(agentPermissionsSchema.safeParse({ streamingJson: true }).success).toBe(false)
       expect(agents.setPermissions(first.id, edited).capabilities).toEqual(edited)
-      expect((await agents.addManual(path)).capabilities).toEqual(edited)
+      agents.setRoles(first.id, [])
+      expect(await agents.addManual(path)).toMatchObject({ capabilities: edited, roles: [] })
       expect(await agents.test(first.id)).toMatchObject({ ok: true, capabilities: edited })
-      expect(new AgentRegistry(db).list()).toMatchObject([{ id: first.id, capabilities: edited, lastTestStatus: 'SUCCESS' }])
+      expect(new AgentRegistry(db).list()).toMatchObject([{ id: first.id, roles: [], capabilities: edited, lastTestStatus: 'SUCCESS' }])
       db.prepare('UPDATE agents SET executable_path=?').run(path + '.absent')
       expect(await agents.test(first.id)).toMatchObject({ ok: false, error: { code: 'agent.testFailed', suggestion: 'path' } })
       expect(agents.list()[0]).toMatchObject({ capabilities: edited, lastTestStatus: 'FAILED' })
@@ -119,10 +129,10 @@ describe('M2.1 Agent', () => {
 const base = { name: 'Gateway', kind: 'custom', protocol: 'openai-compatible', baseUrl: 'https://example.test' }
 
 describe('M2.1 Provider', () => {
-  it('exposes four protocols and all twelve presets', () => {
+  it('exposes four protocols and eleven presets', () => {
     expect(LLM_PROTOCOLS).toHaveLength(4)
     expect(providerPresets.map((preset) => preset.id)).toEqual([
-      'deepseek', 'dashscope', 'zhipu', 'moonshot', 'openai', 'anthropic', 'google', 'xai', 'mistral', 'openrouter', 'azure', 'custom',
+      'deepseek', 'dashscope', 'zhipu', 'moonshot', 'openai', 'anthropic', 'google', 'xai', 'mistral', 'openrouter', 'custom',
     ])
     expect(providerPresets.filter((item) => item.kind === 'cloud').every((item) => item.envKey && item.protocol)).toBe(true)
     expect(providerTestInputSchema.safeParse({ ...base, protocol: 'other' }).success).toBe(false)
@@ -164,7 +174,6 @@ describe('M2.1 Provider', () => {
   it('normalizes versioned routes and parses Gemini names', () => {
     expect(normalizeModelsUrl('https://host/v1/', 'anthropic-messages')).toBe('https://host/v1/models')
     expect(normalizeModelsUrl('https://host/v1beta/', 'google-gemini')).toBe('https://host/v1beta/models')
-    expect(normalizeModelsUrl('https://ai.openai.azure.com/', 'azure-openai')).toBe('https://ai.openai.azure.com/openai/v1/models')
     expect(extractModels({ models: [{ name: 'models/gemini' }, { name: 'other' }, {}, null] }, 'google-gemini')).toEqual(['gemini', 'other'])
   })
 
@@ -194,7 +203,7 @@ describe('M2.1 Provider', () => {
   it.each(LLM_PROTOCOLS)('checks %s request, model selection and safe failures', async (protocol) => {
     const key = 'sample/secret+123'
     const google = protocol === 'google-gemini'
-    const paths = { 'openai-compatible': '/models', 'anthropic-messages': '/v1/models', 'google-gemini': '/v1beta/models', 'azure-openai': '/models?api-version=2024-10-21' }
+    const paths = { 'openai-compatible': '/models', 'anthropic-messages': '/v1/models', 'google-gemini': '/v1beta/models', 'openai-responses': '/models' }
     const requests: Request[] = []
     let status = 200
     let ids = ['a', 'b']
@@ -215,7 +224,7 @@ describe('M2.1 Provider', () => {
     if (google) expect(headers['x-goog-api-key']).toBe(key)
     else if (protocol === 'anthropic-messages') expect(headers).toMatchObject({ 'x-api-key': key, 'anthropic-version': '2023-06-01' })
     else expect(headers.authorization).toBe('Bearer ' + key)
-    if (protocol === 'azure-openai') expect(headers['api-key']).toBe(key)
+    expect(headers['api-key']).toBeUndefined()
     expect(await service.test(input)).toEqual({ ok: true })
     ids = ['a']
     expect(await service.test(input)).toMatchObject({ ok: false, error: { code: 'provider.testFailed' } })

@@ -142,7 +142,7 @@ export async function runCli(options: CliOptions): Promise<CliResult> {
         } else if (event?.type === 'result') {
           result.failed ||= Boolean(event.is_error) || String(event.subtype).startsWith('error')
           if (typeof event.result === 'string') result.text = clean(event.result)
-          if (result.text && result.text !== last) log.cli(result.text, result.failed ? 'error' : 'info')
+          if (result.text && result.text !== last) log.cli(result.text)
           const usage = event.usage
           if (usage) result.usage = {
             input: Number(usage.input_tokens) || 0, output: Number(usage.output_tokens) || 0,

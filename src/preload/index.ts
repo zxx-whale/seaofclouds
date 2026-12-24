@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { M3_CHANNELS as channels, M3_EVENTS } from '../shared/constants'
 import { M2_IPC_CHANNELS, SETTINGS_GET_CHANNEL, SETTINGS_UPDATED_EVENT, SETTINGS_UPDATE_CHANNEL } from '../shared/constants'
-import type { AgentDto, AgentTestResult, ApiResult, AppSettings, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
+import type { AgentDto, AgentTestResult, ApiResult, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 import type { SeaOfCloudsApi } from './api'
 
 function subscribe<T>(channel: string, callback: (payload: T) => void) {
@@ -32,9 +32,10 @@ const api: SeaOfCloudsApi = {
   onPermissionRequested: cb => subscribe(M3_EVENTS.permission, cb),
   settings: {
     get: () => ipcRenderer.invoke(SETTINGS_GET_CHANNEL) as Promise<SettingsSnapshot>,
-    update: (patch: Partial<AppSettings>) => ipcRenderer.invoke(SETTINGS_UPDATE_CHANNEL, patch) as Promise<SettingsSnapshot>,
+    update: (patch: SettingsPatch) => ipcRenderer.invoke(SETTINGS_UPDATE_CHANNEL, patch) as Promise<SettingsSnapshot>,
   },
   app: {
+    exportDiagnostics: () => ipcRenderer.invoke(M2_IPC_CHANNELS.appExportDiagnostics),
     pickFolder: () => ipcRenderer.invoke(M2_IPC_CHANNELS.appPickFolder) as Promise<string | null>,
     pickFile: () => ipcRenderer.invoke(M2_IPC_CHANNELS.appPickFile) as Promise<string | null>,
   },
@@ -53,6 +54,7 @@ const api: SeaOfCloudsApi = {
     test: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsTest, id) as Promise<ApiResult<AgentTestResult>>,
     setEnabled: (id: string, enabled: boolean) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsSetEnabled, id, enabled) as Promise<ApiResult<AgentDto>>,
     setPermissions: (id, permissions) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsSetPermissions, id, permissions) as Promise<ApiResult<AgentDto>>,
+    setRoles: (id, roles) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsSetRoles, id, roles),
     setDefault: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsSetDefault, id) as Promise<ApiResult<AgentDto>>,
     remove: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsRemove, id) as Promise<ApiResult<{ id: string }>>,
   },

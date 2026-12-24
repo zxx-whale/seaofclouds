@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, existsSync, mkdtempSync, readdirSync, mkdirSync, readFileSync } from 'node:fs'
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readdirSync, mkdirSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import type Database from 'better-sqlite3'
@@ -42,7 +42,16 @@ async function fixture(git = false) {
   migrateDatabase(db)
   const project = await new ProjectService(db).add(path)
   const fake = resolve('tests/fake-agent/fake-agent.mjs')
-  const agent = await new AgentRegistry(db).addManual(process.platform === 'win32' ? resolve('tests/fake-agent/fake-agent.cmd') : fake)
+  const registry = new AgentRegistry(db)
+  async function addRole(role: 'decide' | 'verify') {
+    const file = join(dir, 'fake-agent-' + role + '.mjs')
+    copyFileSync(fake, file)
+    const agent = await registry.addManual(file)
+    return registry.setRoles(agent.id, [role])
+  }
+  const planner = await addRole('decide')
+  const verifier = await addRole('verify')
+  const agent = await registry.addManual(process.platform === 'win32' ? resolve('tests/fake-agent/fake-agent.cmd') : fake)
   const input = { projectId: project.id, agentId: agent.id, requirement: '小需求' }
   const requests: PermissionDto[] = []
   const logs: DemandLog[] = []
@@ -82,7 +91,7 @@ async function fixture(git = false) {
     await vi.waitFor(() => expect(requests.length).toBeGreaterThan(0), { timeout: 12000 })
     return requests.shift()!
   }
-  return { db, service, path, dir, settings, wait, request, input, logs }
+  return { db, service, path, dir, registry, planner, verifier, settings, wait, request, input, logs }
 }
 
 it('001 升级先备份，重复启动不重跑', () => {
@@ -104,6 +113,35 @@ it('001 升级先备份，重复启动不重跑', () => {
 })
 
 describe('M3 假 CLI 与权限审批', () => {
+  it('默认回退、审批前重新校验、撤销验收权限和同方案重试', async () => {
+    const { service, input, registry, planner, verifier, request, wait } = await fixture()
+    const d = service.create({ ...input, agentId: undefined })
+    expect(d).toMatchObject({ agentId: input.agentId, difficulty: 'medium', estimatedTokens: 21000 })
+    const { plan } = await wait(d.id, 'PLAN_REVIEW')
+    expect(plan?.agentId).toBe(planner.id)
+    registry.setRoles(input.agentId, ['decide', 'execute', 'verify'])
+    registry.setRoles(planner.id, ['verify'])
+    registry.setRoles(verifier.id, [])
+    expect(() => service.action(d.id, 'approvePlan')).toThrow('demand.roleMissing')
+    registry.setRoles(verifier.id, ['verify'])
+    service.action(d.id, 'approvePlan')
+    const permission = await request()
+    registry.setRoles(verifier.id, [])
+    service.broker.respond(permission.id, false)
+    const failed = await wait(d.id, 'FAILED')
+    expect(failed.demand).toMatchObject({ failureCode: 'demand.roleMissing', failureDetail: 'verify', failureStep: 'VERIFYING' })
+    expect(failed.attempts).toMatchObject([{ kind: 'EXECUTE', agentId: input.agentId }])
+    expect(() => service.action(d.id, 'retry')).toThrow('demand.roleMissing')
+    registry.setRoles(verifier.id, ['verify'])
+    service.action(d.id, 'retry')
+    service.broker.respond((await request()).id, true)
+    const ready = await wait(d.id, 'ACCEPT_WAITING')
+    expect(ready.plan?.id).toBe(plan?.id)
+    expect(ready.attempts.at(-1)).toMatchObject({ kind: 'VERIFY', agentId: verifier.id })
+    registry.setRoles(input.agentId, ['execute'])
+    expect(() => service.action(d.id, 'rejectAcceptance', 'again')).toThrow('demand.roleMissing')
+  }, 30000)
+
   it('执行超时结束真实子进程并释放槽位', async () => {
     const { input, service, settings, wait, dir } = await fixture()
     settings.timeouts.executeMs = 1800
@@ -145,22 +183,30 @@ describe('M3 假 CLI 与权限审批', () => {
   }, 15000)
 
   it('校验、驳回、批准、验收否决、切换语言、执行与验收、Git 回滚', async () => {
-    const { service, input, settings, request, wait, path, logs, db } = await fixture(true)
+    const { service, input, settings, request, wait, path, logs, db, planner, verifier } = await fixture(true)
     expect(() => service.create({ ...input, projectId: '' })).toThrow('demand.projectRequired')
     expect(() => service.create({ ...input, requirement: '  ' })).toThrow('demand.requirementRequired')
-    const { id } = service.create({ ...input, requirement: '[repair] original' })
+    const { id } = service.create({ ...input, requirement: '[repair] original', difficulty: 'hard' })
     await wait(id, 'PLAN_REVIEW')
     expect(() => service.action(id, 'rejectPlan', ' ')).toThrow('demand.rejectReasonRequired')
     settings.locale = 'en-US'
     service.action(id, 'rejectPlan', 'more detail')
     const revised = await wait(id, 'PLAN_REVIEW')
-    expect(revised.plan).toMatchObject({ locale: 'en-US', version: 2, summary: 'more detail' })
+    expect(revised.demand).toMatchObject({ difficulty: 'hard', estimatedTokens: 61000, agentId: input.agentId })
+    expect(revised.plan).toMatchObject({ agentId: planner.id, locale: 'en-US', version: 2, summary: 'more detail' })
     settings.locale = 'zh-CN'
     service.action(id, 'approvePlan')
     const denied = await request()
     expect(service.broker.respond(denied.id, false).status).toBe('DENIED')
     expect(() => service.broker.respond(denied.id, true)).toThrow('permission.notFound')
     const failed = await wait(id, 'ACCEPT_WAITING')
+    expect(failed.attempts).toMatchObject([
+      { kind: 'EXECUTE', agentId: input.agentId }, { kind: 'VERIFY', agentId: verifier.id },
+    ])
+    expect(db.prepare('SELECT DISTINCT agent_id FROM usage_records WHERE attempt_id IS NULL').all())
+      .toEqual([{ agent_id: planner.id }])
+    expect(db.prepare('SELECT agent_id FROM usage_records WHERE attempt_id=?').get(failed.attempts[1].id))
+      .toMatchObject({ agent_id: verifier.id })
     expect(failed.report).toMatchObject({ overall: 'FAIL', locale: 'en-US' })
     expect(failed.attempts.every(a => a.locale === 'en-US')).toBe(true)
     expect(existsSync(join(path, 'e2e-note.txt'))).toBe(false)

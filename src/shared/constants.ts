@@ -1,5 +1,5 @@
 export const APP_NAME = 'seaofclouds'
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 export const SETTINGS_UPDATED_EVENT = 'settings.updated'
 export const SETTINGS_GET_CHANNEL = 'settings:get'
 export const SETTINGS_UPDATE_CHANNEL = 'settings:update'
@@ -7,6 +7,7 @@ export const SETTINGS_UPDATE_CHANNEL = 'settings:update'
 export const M2_IPC_CHANNELS = {
   appPickFolder: 'app:pickFolder',
   appPickFile: 'app:pickFile',
+  appExportDiagnostics: 'app:exportDiagnostics',
   projectsList: 'projects:list',
   projectsAdd: 'projects:add',
   projectsUpdate: 'projects:update',
@@ -19,6 +20,7 @@ export const M2_IPC_CHANNELS = {
   agentsTest: 'agents:test',
   agentsSetEnabled: 'agents:setEnabled',
   agentsSetPermissions: 'agents:setPermissions',
+  agentsSetRoles: 'agents:setRoles',
   agentsSetDefault: 'agents:setDefault',
   agentsRemove: 'agents:remove',
   providersList: 'providers:list',

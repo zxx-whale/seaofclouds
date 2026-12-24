@@ -1,6 +1,9 @@
 import type { AgentKind, AppLanguage, DemandStatus, FontSize, Theme } from './constants'
 export type { DemandStatus } from './constants'
 import type { ProviderProtocol } from './providerPresets'
+import type { AgentRole } from './agentRoles'
+import type { DemandDifficulty } from './tokens'
+export type { AgentRole, DemandDifficulty }
 
 export interface AppSettings {
   theme: Theme
@@ -8,17 +11,36 @@ export interface AppSettings {
   language: AppLanguage
 }
 
+export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
+export interface NotificationSettings { onSuccess: boolean; onFailure: boolean; onAwaitingAcceptance: boolean }
+export interface RuntimeSettings { agentConcurrency: number; closeToTray: boolean; autoStart: boolean; logLevel: LogLevel }
+export interface TimeoutSettings { planMs: number; executeMs: number; verifyMs: number; permissionConfirmMs: number }
+
+export interface SettingsPatch extends Partial<AppSettings> {
+  notifications?: Partial<NotificationSettings>
+  runtime?: Partial<RuntimeSettings>
+  timeouts?: Partial<TimeoutSettings>
+  onboardingDone?: boolean
+}
+
 export interface SettingsSnapshot {
   settings: AppSettings
   resolvedLocale: 'zh-CN' | 'en-US'
   resolvedTheme: 'light' | 'dark'
+  notifications: NotificationSettings
+  runtime: RuntimeSettings
+  timeouts: TimeoutSettings
+  onboardingDone: boolean
+  appVersion: string
 }
 
 export interface AppConfig {
   schemaVersion: 1
   appearance: AppSettings
-  runtime?: { agentConcurrency?: number }
-  timeouts?: { planMs?: number; executeMs?: number; verifyMs?: number; permissionConfirmMs?: number }
+  notifications?: Partial<NotificationSettings>
+  runtime?: Partial<RuntimeSettings>
+  timeouts?: Partial<TimeoutSettings>
+  onboardingDone?: boolean
 }
 
 export interface ProviderPreset {
@@ -36,7 +58,7 @@ export type AppErrorCode =
   | 'demand.projectRequired' | 'demand.requirementRequired'
   | 'demand.rejectReasonRequired' | 'demand.denyReasonRequired'
   | 'demand.notFound' | 'demand.invalidState' | 'demand.pathMissing'
-  | 'demand.agentUnavailable' | 'demand.permissionUnsupported'
+  | 'demand.agentUnavailable' | 'demand.permissionUnsupported' | 'demand.roleMissing'
   | 'demand.planRejectLimit' | 'demand.retryLimit' | 'demand.planGenFailed'
   | 'demand.rollbackUnsupported' | 'demand.rollbackFailed' | 'permission.notFound'
   | 'project.duplicatePath'
@@ -96,6 +118,7 @@ export interface AgentDto {
   kind: AgentKind | string
   version: string | null
   executablePath: string
+  roles: AgentRole[]
   capabilities: AgentCapabilities
   enabled: boolean
   isDefault: boolean
@@ -158,7 +181,7 @@ export interface ProviderTestResult {
 }
 
 export type OutputLocale = SettingsSnapshot['resolvedLocale']
-export interface DemandInput { projectId: string; agentId?: string; requirement: string }
+export interface DemandInput { projectId: string; agentId?: string; requirement: string; difficulty?: DemandDifficulty }
 export interface DemandDto {
   id: string
   projectId: string
@@ -168,6 +191,8 @@ export interface DemandDto {
   agentName: string
   title: string
   requirement: string
+  difficulty: DemandDifficulty
+  estimatedTokens: number
   status: DemandStatus
   stage: string | null
   planRejectCount: number
@@ -189,6 +214,7 @@ export interface PlanStep { title: string; detail?: string }
 export interface PlanAcceptanceItem { id: string; text: string }
 export interface PlanDto {
   id: string
+  agentId: string | null
   demandId: string
   version: number
   locale: OutputLocale
@@ -213,6 +239,7 @@ export interface AcceptanceReportDto {
 }
 export interface AttemptDto {
   id: string
+  agentId: string | null
   demandId: string
   planId: string | null
   kind: 'EXECUTE' | 'VERIFY'
@@ -249,7 +276,7 @@ export interface LogLine {
   seq: number
   ts: string
   source: 'app' | 'cli'
-  level: 'info' | 'warn' | 'error'
+  level: LogLevel
   text?: string
   code?: string
   args?: Record<string, string | number>

@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import { initialMigrationSql, m3MigrationSql } from './migrationSql'
+import { initialMigrationSql, m3MigrationSql, m4MigrationSql } from './migrationSql'
 
 export function getDataDir(): string {
   if (process.env.SOF_DATA_DIR) return process.env.SOF_DATA_DIR
@@ -15,7 +15,7 @@ export function getDatabasePath(): string {
 
 /** 只从应用自身目录加载脚本，打包时回退到内嵌 SQL。 */
 function migrations() {
-  const scripts = new Map([[1, initialMigrationSql], [2, m3MigrationSql]])
+  const scripts = new Map([[1, initialMigrationSql], [2, m3MigrationSql], [3, m4MigrationSql]])
   const dir = join(__dirname, 'migrations')
   if (existsSync(dir)) {
     for (const file of readdirSync(dir)) {

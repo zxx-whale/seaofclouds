@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import type Database from 'better-sqlite3'
-import type { DemandDto, DemandInput, LogOptions, PermissionDto } from '../../shared/types'
-import { AgentRegistry } from './agentRegistry'
+import type { AgentDto, DemandDto, DemandInput, LogOptions, PermissionDto, PlanDto } from '../../shared/types'
+import { hasRole, pickPlanner, pickVerifier } from '../../shared/agentRoles'
+import { estimateTokens } from '../../shared/tokens'
+import type { Phase } from './prompts'
+import { AgentRegistry, isExecutable } from './agentRegistry'
 import { checkAdapter } from './agentAdapters/demandCli'
 import { DemandError, initialState, transition } from './demandMachine'
 import { DemandQueue } from './queue'
@@ -12,6 +15,11 @@ import { PermissionBroker } from './permissionBroker'
 import { isReadableDirectory } from './projectService'
 import { logPath, readLogs } from './demandLog'
 import { head, rollback } from './gitService'
+
+function checkAgent(agent: AgentDto) {
+  if (!agent.enabled || !isExecutable(agent.executablePath)) throw new DemandError('demand.agentUnavailable')
+  checkAdapter(agent)
+}
 
 export class DemandService {
   private store: DemandStore
@@ -25,11 +33,12 @@ export class DemandService {
     this.store = new DemandStore(db)
     this.queue = new DemandQueue(() => config.runtime().concurrency)
     this.broker = new PermissionBroker(db, config.permission)
-    this.runner = new DemandRunner(this.store, this.broker, config, d => this.context(d.projectId, d.agentId, d.projectPath))
+    this.runner = new DemandRunner(this.store, this.broker, config, (d, phase, plan) => this.context(d, phase, plan))
   }
 
   /** 入队和真正启动前均检查，防止等待期间路径失效、Agent 被禁用或权限被撤回。 */
-  private context(projectId: string, agentId?: string, expectedPath?: string) {
+  private context(d: { projectId: string; agentId?: string; projectPath?: string }, phase: Phase, plan?: PlanDto | null) {
+    const { projectId, agentId, projectPath: expectedPath } = d
     const project = this.db.prepare(`SELECT name,path,default_agent_id,description,tech_stack,ignore_dirs_json
       FROM projects WHERE id=? AND deleted_at IS NULL`).get(projectId) as {
         name: string; path: string; default_agent_id: string | null; description: string; tech_stack: string; ignore_dirs_json: string
@@ -37,11 +46,23 @@ export class DemandService {
     if (!project) throw new DemandError('demand.projectRequired')
     if (!isReadableDirectory(project.path) || (expectedPath && expectedPath !== project.path)) throw new DemandError('demand.pathMissing')
     const agents = new AgentRegistry(this.db).list()
-    const agent = agentId ? agents.find(a => a.id === agentId)
-      : agents.find(a => a.id === project.default_agent_id && a.enabled) ?? agents.find(a => a.isDefault)
-    if (!agent?.enabled || !existsSync(agent.executablePath)) throw new DemandError('demand.agentUnavailable')
-    checkAdapter(agent)
-    return { project, agent, description: project.description, techStack: project.tech_stack, ignoreDirs: JSON.parse(project.ignore_dirs_json) as string[] }
+    // shortcut: deploy role is display/config only until automated dispatch exists
+    const preferred = agents.find(a => a.enabled && a.id === project.default_agent_id)
+      ?? agents.find(a => a.enabled && a.isDefault)
+    const executor = agentId !== undefined ? agents.find(a => a.id === agentId)
+      : preferred && hasRole(preferred, 'execute') ? preferred : agents.find(a => a.enabled && hasRole(a, 'execute'))
+    if (agentId !== undefined && !executor?.enabled) throw new DemandError('demand.agentUnavailable')
+    if (!executor || !hasRole(executor, 'execute')) throw new DemandError('demand.roleMissing', { role: 'execute' })
+    checkAgent(executor)
+    const planner = pickPlanner(agents, executor.id)
+    if (!planner) throw new DemandError('demand.roleMissing', { role: 'decide' })
+    // 审批期间角色可能变化，验收必须排除实际制定这版方案的 Agent。
+    const plannerId = phase === 'plan' ? planner.id : plan?.agentId ?? planner.id
+    const verifier = pickVerifier(agents, [executor.id, plannerId])
+    if (!verifier) throw new DemandError('demand.roleMissing', { role: 'verify' })
+    const agent = phase === 'plan' ? planner : phase === 'execute' ? executor : verifier
+    if (agent !== executor) checkAgent(agent)
+    return { project, executor, agent, description: project.description, techStack: project.tech_stack, ignoreDirs: JSON.parse(project.ignore_dirs_json) as string[] }
   }
 
   list() { return this.store.list() }
@@ -61,14 +82,16 @@ export class DemandService {
   create(input: DemandInput) {
     if (!input.projectId.trim()) throw new DemandError('demand.projectRequired')
     if (!input.requirement.trim()) throw new DemandError('demand.requirementRequired')
-    const { project, agent } = this.context(input.projectId, input.agentId)
+    const { project, executor } = this.context(input, 'plan')
+    const difficulty = input.difficulty ?? 'medium'
     const title = Array.from(input.requirement.trim().split(/[\r\n]/)[0]).slice(0, 60).join('')
     const id = randomUUID()
     const state = initialState()
     const now = new Date().toISOString()
     this.db.prepare(`INSERT INTO demands(id,project_id,project_name,project_path,agent_id,agent_name,title,requirement,
-      status,stage,ui_locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(id, input.projectId, project.name, project.path, agent.id, agent.name, title, input.requirement,
+      difficulty,estimated_tokens,status,stage,ui_locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .run(id, input.projectId, project.name, project.path, executor.id, executor.name, title, input.requirement,
+        difficulty, estimateTokens(difficulty, input.requirement),
         state.status, state.stage, this.config.locale(), now, now)
     return this.schedule(id)
   }
@@ -80,8 +103,9 @@ export class DemandService {
     if (event === 'rejectAcceptance' && !reason.trim()) throw new DemandError('demand.denyReasonRequired')
     const next = transition(d, event)
     if (next.status === 'PENDING') {
-      if (event === 'retry' && !d.currentPlanId) throw new DemandError('demand.invalidState')
-      this.context(d.projectId, d.agentId, d.projectPath)
+      if (event === 'retry' && !d.currentPlanId && d.failureCode !== 'demand.roleMissing') throw new DemandError('demand.invalidState')
+      if (next.stage === 'PLANNING' || !d.currentPlanId) this.context(d, 'plan')
+      else this.context(d, 'execute', this.store.latestPlan(id))
     }
     this.db.transaction(() => {
       if (event === 'rejectPlan' || event === 'rejectAcceptance') {
@@ -89,7 +113,7 @@ export class DemandService {
       }
       this.store.move(id, event)
     })()
-    return this.schedule(id)
+    return this.schedule(id, d)
   }
 
   async abort(id: string) {
@@ -108,9 +132,9 @@ export class DemandService {
     return { id }
   }
 
-  private schedule(id: string) {
+  private schedule(id: string, previous: DemandDto | null = null) {
     const d = this.store.demand(id)
-    this.config.updated(d)
+    this.config.updated(d, previous)
     if (d.stage === 'PLANNING') {
       // 缺少 currentPlanId 的排队任务是只读规划，恢复时绝不能直接执行。
       this.store.move(id, 'waitPlan')
@@ -132,7 +156,7 @@ export class DemandService {
         const current = this.store.demand(d.id)
         if (current.stage === 'PLANNING' || current.stage === 'EXECUTING' || current.stage === 'VERIFYING') {
           this.store.move(d.id, current.stage === 'PLANNING' ? 'planFailed' : 'failed')
-          this.config.updated(this.store.demand(d.id))
+          this.config.updated(this.store.demand(d.id), current)
         }
       }).finally(() => { this.queue.release(d.projectPath); this.dispatch() })
     })
@@ -158,7 +182,7 @@ export class DemandService {
       })()
       this.runner.log(id, exec.id).app('rollbackDone')
       const updated = this.store.demand(id)
-      this.config.updated(updated)
+      this.config.updated(updated, d)
       return updated
     } catch { throw new DemandError('demand.rollbackFailed') }
     finally { this.rolling.delete(id); this.queue.release(d.projectPath); this.dispatch() }

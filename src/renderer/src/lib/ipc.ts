@@ -1,5 +1,7 @@
-import type { AppSettings, SettingsSnapshot } from '../../../shared/types';
+import type { AppSettings, SettingsPatch, SettingsSnapshot } from '../../../shared/types';
 import type { AppLanguage, DemandStatus, FontSize, Theme } from '../../../shared/constants';
+import type { AgentRole } from '../../../shared/agentRoles';
+import type { DemandDifficulty } from '../../../shared/tokens';
 import type { Locale, MessageKey, MessageParams } from '../../../shared/i18n';
 import type {
   AgentCapabilities,
@@ -15,7 +17,8 @@ import type {
   ProviderTestResult,
 } from '../../../shared/types';
 
-export type { AppSettings, SettingsSnapshot };
+export type { AppSettings, SettingsPatch, SettingsSnapshot };
+export type { AgentRole, DemandDifficulty };
 export type { AppLanguage, FontSize, Theme };
 export type {
   AgentCapabilities,
@@ -68,6 +71,8 @@ export interface DemandDto {
   rolledBackAt: string | null;
   uiLocale: Locale;
   titleLocale: Locale | null;
+  difficulty: DemandDifficulty;
+  estimatedTokens: number;
   queueAhead: number | null;
   createdAt: string;
   updatedAt: string;
@@ -184,6 +189,7 @@ export interface CreateDemandInput {
   projectId: string;
   agentId?: string;
   requirement: string;
+  difficulty?: DemandDifficulty;
 }
 
 export type DemandLogOptions = { beforeSeq?: number; limit?: number };
@@ -263,6 +269,15 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'demand.rollbackFailed': 'errors.demand.rollbackFailed',
   'permission.notFound': 'errors.permission.notFound',
   'demand.planGenFailed': 'errors.demand.planGenFailed',
+  'demand.roleMissing': 'errors.demand.roleMissing',
+  'demand.noExecutor': 'errors.demand.noExecutor',
+};
+
+const ROLE_LABEL_KEY: Record<string, MessageKey> = {
+  decide: 'agents.role.decide',
+  deploy: 'agents.role.deploy',
+  execute: 'agents.role.execute',
+  verify: 'agents.role.verify',
 };
 
 export type TFunction = (key: MessageKey, params?: MessageParams) => string;
@@ -271,8 +286,23 @@ export function errorMessageKey(code: string): MessageKey {
   return ERROR_KEY_BY_CODE[code] ?? 'errors.unknown';
 }
 
+function localizeErrorParams(
+  t: TFunction,
+  code: string,
+  params?: Record<string, string | number>,
+): Record<string, string | number> | undefined {
+  if (!params) return undefined;
+  if (code === 'demand.roleMissing' && typeof params.role === 'string') {
+    const roleKey = ROLE_LABEL_KEY[params.role];
+    if (roleKey) return { ...params, role: t(roleKey) };
+  }
+  return params;
+}
+
 export function apiErrorMessage(t: TFunction, error: unknown): string {
-  if (error instanceof ApiError) return t(errorMessageKey(error.code), error.params);
+  if (error instanceof ApiError) {
+    return t(errorMessageKey(error.code), localizeErrorParams(t, error.code, error.params));
+  }
   return t('errors.unknown');
 }
 
@@ -315,8 +345,11 @@ export function getSettings(): Promise<SettingsSnapshot> {
   return getApi().settings.get();
 }
 
-export function updateSettings(patch: Partial<AppSettings>): Promise<SettingsSnapshot> {
-  return getApi().settings.update(patch);
+export function updateSettings(patch: SettingsPatch): Promise<SettingsSnapshot> {
+  const section = getApi().settings as unknown as {
+    update(patch: SettingsPatch): Promise<SettingsSnapshot>;
+  };
+  return section.update(patch);
 }
 
 export function onSettingsUpdated(cb: (snap: SettingsSnapshot) => void): () => void {
@@ -340,6 +373,16 @@ export function pickFolder(): Promise<string | null> {
 
 export function pickFile(): Promise<string | null> {
   return getSection('app').pickFile();
+}
+
+export async function exportDiagnostics(): Promise<{ path: string } | null> {
+  const section = getSection('app') as Bridge['app'] & {
+    exportDiagnostics?: () => Promise<ApiResult<{ path: string } | null>>;
+  };
+  if (typeof section.exportDiagnostics !== 'function') {
+    throw new Error('window.api.app.exportDiagnostics is not available');
+  }
+  return unwrapResult(await section.exportDiagnostics());
 }
 
 export async function listProjects(): Promise<ProjectDto[]> {
@@ -400,6 +443,16 @@ export async function setAgentPermissions(
     throw new Error('window.api.agents.setPermissions is not available');
   }
   return unwrapResult(await section.setPermissions(id, permissions));
+}
+
+export async function setAgentRoles(id: string, roles: AgentRole[]): Promise<AgentDto> {
+  const section = getSection('agents') as Bridge['agents'] & {
+    setRoles?: (id: string, roles: AgentRole[]) => Promise<ApiResult<AgentDto>>;
+  };
+  if (typeof section.setRoles !== 'function') {
+    throw new Error('window.api.agents.setRoles is not available');
+  }
+  return unwrapResult(await section.setRoles(id, roles));
 }
 
 export async function setAgentDefault(id: string): Promise<AgentDto> {
