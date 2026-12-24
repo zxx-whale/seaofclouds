@@ -1,4 +1,13 @@
-import type { AppSettings, SettingsPatch, SettingsSnapshot } from '../../../shared/types';
+import type {
+  AppSettings,
+  NetworkSettings,
+  ProxyMode,
+  SettingsPatch,
+  SettingsSnapshot,
+  UpdateSettings,
+  UpdateStateDto,
+  UpdateStatus,
+} from '../../../shared/types';
 import type { AppLanguage, DemandStatus, FontSize, Theme } from '../../../shared/constants';
 import type { AgentRole } from '../../../shared/agentRoles';
 import type { DemandDifficulty } from '../../../shared/tokens';
@@ -41,7 +50,16 @@ import type {
   ScheduledJobInput,
 } from '../../../shared/types';
 
-export type { AppSettings, SettingsPatch, SettingsSnapshot };
+export type {
+  AppSettings,
+  NetworkSettings,
+  ProxyMode,
+  SettingsPatch,
+  SettingsSnapshot,
+  UpdateSettings,
+  UpdateStateDto,
+  UpdateStatus,
+};
 export type { AgentRole, DemandDifficulty };
 export type { AppLanguage, FontSize, Theme };
 export type {
@@ -95,6 +113,34 @@ export function providerModelsOf(provider: ProviderDto): string[] {
 
 export type ResolvedLocale = SettingsSnapshot['resolvedLocale'];
 export type ResolvedTheme = SettingsSnapshot['resolvedTheme'];
+
+// M7b network / update defaults and snapshot readers (契约 §1.2).
+export const DEFAULT_NETWORK_SETTINGS: NetworkSettings = {
+  mode: 'system',
+  host: '',
+  port: 7890,
+};
+
+export const DEFAULT_UPDATES_SETTINGS: UpdateSettings = {
+  autoCheck: true,
+  feedUrl: '',
+};
+
+export function networkSettingsOf(
+  snapshot: SettingsSnapshot | null | undefined,
+): NetworkSettings {
+  const raw = (snapshot as unknown as { network?: Partial<NetworkSettings> } | null | undefined)
+    ?.network;
+  return { ...DEFAULT_NETWORK_SETTINGS, ...(raw ?? {}) };
+}
+
+export function updatesSettingsOf(
+  snapshot: SettingsSnapshot | null | undefined,
+): UpdateSettings {
+  const raw = (snapshot as unknown as { updates?: Partial<UpdateSettings> } | null | undefined)
+    ?.updates;
+  return { ...DEFAULT_UPDATES_SETTINGS, ...(raw ?? {}) };
+}
 
 // M7a cache / backup DTO shapes mirror M7a 契约 §1.2. Kept locally so the
 // renderer compiles while shared/main/preload changes land in parallel.
@@ -406,9 +452,23 @@ interface BackupSection {
   import(): Promise<ApiResult<BackupSummary>>;
 }
 
+interface UpdatesSection {
+  getState(): Promise<ApiResult<UpdateStateDto>>;
+  check(): Promise<ApiResult<UpdateStateDto>>;
+  download(): Promise<ApiResult<UpdateStateDto>>;
+  install(): Promise<ApiResult<{ ok: true }>>;
+}
+
+interface NetworkSection {
+  resolveProxy(url: string): Promise<ApiResult<{ proxy: string }>>;
+}
+
 interface M7Bridge {
   cache?: CacheSection;
   backup?: BackupSection;
+  updates?: UpdatesSection;
+  network?: NetworkSection;
+  onUpdateState?: (cb: (state: UpdateStateDto) => void) => () => void;
 }
 
 type Bridge = typeof window.api;
@@ -476,6 +536,10 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'cache.cleanFailed': 'errors.cache.cleanFailed',
   'backup.invalidFile': 'errors.backup.invalidFile',
   'backup.importFailed': 'errors.backup.importFailed',
+  'network.invalidProxy': 'errors.network.invalidProxy',
+  'update.checkFailed': 'errors.update.checkFailed',
+  'update.downloadFailed': 'errors.update.downloadFailed',
+  'update.installFailed': 'errors.update.installFailed',
   TIMEOUT: 'errors.TIMEOUT',
   APP_CRASH: 'errors.APP_CRASH',
   EXEC_FAILED: 'errors.EXEC_FAILED',
@@ -983,3 +1047,44 @@ export const backup = {
   export: async (): Promise<BackupSummary> => unwrapResult(await getBackupSection().export()),
   import: async (): Promise<BackupSummary> => unwrapResult(await getBackupSection().import()),
 };
+
+function getUpdatesSection(): UpdatesSection {
+  const section = getM7().updates;
+  if (!section) throw new Error('window.api.updates is not available');
+  return section;
+}
+
+function getNetworkSection(): NetworkSection {
+  const section = getM7().network;
+  if (!section) throw new Error('window.api.network is not available');
+  return section;
+}
+
+export async function getUpdateState(): Promise<UpdateStateDto> {
+  return unwrapResult(await getUpdatesSection().getState());
+}
+
+export async function checkUpdate(): Promise<UpdateStateDto> {
+  return unwrapResult(await getUpdatesSection().check());
+}
+
+export async function downloadUpdate(): Promise<UpdateStateDto> {
+  return unwrapResult(await getUpdatesSection().download());
+}
+
+export async function installUpdate(): Promise<{ ok: true }> {
+  return unwrapResult(await getUpdatesSection().install());
+}
+
+export function onUpdateState(cb: (state: UpdateStateDto) => void): () => void {
+  try {
+    const fn = getM7().onUpdateState;
+    return typeof fn === 'function' ? fn(cb) : () => {};
+  } catch {
+    return () => {};
+  }
+}
+
+export async function resolveProxy(url: string): Promise<{ proxy: string }> {
+  return unwrapResult(await getNetworkSection().resolveProxy(url));
+}

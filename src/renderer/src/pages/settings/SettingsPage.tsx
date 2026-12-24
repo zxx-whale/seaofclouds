@@ -4,7 +4,9 @@ import { Download, Upload } from 'lucide-react';
 import { Button, Dialog, SegmentedControl, Switch, useToast } from '../../components/ui';
 import { CacheSettingsRows } from '../../components/cache/CacheSettingsRows';
 import { ModelPricesEditor } from '../../components/settings/ModelPricesEditor';
+import { NetworkSettingsSection } from '../../components/settings/NetworkSettingsSection';
 import { ShortcutRecorder } from '../../components/settings/ShortcutRecorder';
+import { UpdatesSection } from '../../components/settings/UpdatesSection';
 import { DEFAULT_SUBMIT_SHORTCUT } from '../../../../shared/shortcuts';
 import { useT } from '../../i18n/I18nProvider';
 import {
@@ -532,6 +534,10 @@ export function SettingsPage() {
           </div>
         </div>
       </section>
+
+      <NetworkSettingsSection />
+
+      <UpdatesSection />
 
       <section className="settings-card" aria-labelledby="settings-cache-title">
         <h2 id="settings-cache-title" className="section-title">

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import { M6_CHANNELS, M7_CHANNELS } from '../shared/constants'
+import { M6_CHANNELS, M7_CHANNELS, M7B_CHANNELS, UPDATE_STATE_EVENT } from '../shared/constants'
 import { M5_CHANNELS as automation, M5_EVENT } from '../shared/constants'
 import { M3_CHANNELS as channels, M3_EVENTS } from '../shared/constants'
 import { M2_IPC_CHANNELS, SETTINGS_GET_CHANNEL, SETTINGS_UPDATED_EVENT, SETTINGS_UPDATE_CHANNEL } from '../shared/constants'
@@ -109,6 +109,16 @@ const api: SeaOfCloudsApi = {
     const listener = (_event: Electron.IpcRendererEvent, snapshot: SettingsSnapshot) => callback(snapshot)
     ipcRenderer.on(SETTINGS_UPDATED_EVENT, listener)
     return () => ipcRenderer.removeListener(SETTINGS_UPDATED_EVENT, listener)
+  },
+  updates: {
+    getState: () => ipcRenderer.invoke(M7B_CHANNELS.updateGetState),
+    check: () => ipcRenderer.invoke(M7B_CHANNELS.updateCheck),
+    download: () => ipcRenderer.invoke(M7B_CHANNELS.updateDownload),
+    install: () => ipcRenderer.invoke(M7B_CHANNELS.updateInstall),
+  },
+  onUpdateState: callback => subscribe(UPDATE_STATE_EVENT, callback),
+  network: {
+    resolveProxy: url => ipcRenderer.invoke(M7B_CHANNELS.networkResolveProxy, url),
   },
 }
 

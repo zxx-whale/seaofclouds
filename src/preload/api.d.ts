@@ -4,7 +4,7 @@ import type {
   UsageSummaryDto, BalanceQueryResult, ModelPriceDto,
   CacheStatsDto, CacheCleanResult, CacheDirResult, CacheCategory, BackupSummary,
 } from '../shared/types'
-import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
+import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot, UpdateStateDto } from '../shared/types'
 
 import type { DemandAttachmentData, DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 export interface SeaOfCloudsApi {
@@ -101,6 +101,14 @@ export interface SeaOfCloudsApi {
     envAvailable(keys: string[]): Promise<ApiResult<Record<string, boolean>>>
   }
   onSettingsUpdated(callback: (snapshot: SettingsSnapshot) => void): () => void
+  updates: {
+    getState(): Promise<ApiResult<UpdateStateDto>>
+    check(): Promise<ApiResult<UpdateStateDto>>
+    download(): Promise<ApiResult<UpdateStateDto>>
+    install(): Promise<ApiResult<{ ok: true }>>
+  }
+  onUpdateState(callback: (state: UpdateStateDto) => void): () => void
+  network: { resolveProxy(url: string): Promise<ApiResult<{ proxy: string }>> }
 }
 
 declare global {

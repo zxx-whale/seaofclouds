@@ -38,6 +38,47 @@ const shortcuts = z.object({
     .refine(value => value === '' || normalizeShortcut(value) !== null)
     .default(DEFAULT_SUBMIT_SHORTCUT),
 })
+const proxyHost = z.string().trim().max(253).refine(value => {
+  if (!value || /\s|[/?#]/.test(value) || value.includes('://')) return false
+  if (/^\[[0-9a-f:]+\]$/i.test(value)) return true
+  if (/^[0-9a-f:]+$/i.test(value) && value.includes(':')) return true
+  if (/^(?:\d{1,3}\.){3}\d{1,3}$/.test(value)) {
+    return value.split('.').every(part => Number(part) <= 255)
+  }
+  return /^(?=.{1,253}$)(?!-)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.(?!-)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$/.test(value)
+})
+const networkBase = z.object({
+  mode: z.enum(['system', 'custom']).default('system'),
+  host: z.string().trim().max(253).default(''),
+  port: z.number().int().min(1).max(65535).default(7890),
+})
+const validateNetwork = (value: { mode?: 'system' | 'custom'; host?: string }, ctx: z.RefinementCtx) => {
+  if (value.mode === 'custom') {
+    const result = proxyHost.safeParse(value.host)
+    if (!result.success || !value.host) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['host'], message: 'Invalid proxy host' })
+  } else if (value.host && !proxyHost.safeParse(value.host).success) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['host'], message: 'Invalid proxy host' })
+  }
+}
+const network = networkBase.superRefine(validateNetwork)
+export const networkSettingsSchema = network
+const updatesBase = z.object({
+  autoCheck: z.boolean().default(true),
+  feedUrl: z.string().trim().max(500).default(''),
+})
+const validateUpdates = (value: { feedUrl?: string }, ctx: z.RefinementCtx) => {
+  if (!value.feedUrl) return
+  try {
+    const url = new URL(value.feedUrl)
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['feedUrl'], message: 'Invalid update feed URL' })
+    }
+  } catch {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['feedUrl'], message: 'Invalid update feed URL' })
+  }
+}
+const updates = updatesBase.superRefine(validateUpdates)
+export const updateSettingsSchema = updates
 const price = z.number().finite().min(0).max(1e6)
 export const cacheSettingsSchema = z.object({
   auto: z.boolean().default(false),
@@ -65,6 +106,8 @@ export const appConfigSchema = z.object({
     verifyMs: timeouts.shape.verifyMs.catch(900000),
   }).default({}),
   onboardingDone: z.boolean().default(false),
+  network: network.default({}),
+  updates: updates.default({}),
 })
 
 export const demandImageInputSchema = z.object({
@@ -88,11 +131,15 @@ export const settingsPatchSchema = appSettingsSchema.partial().extend({
   runtime: runtime.partial().optional(),
   timeouts: timeouts.partial().optional(),
   onboardingDone: z.boolean().optional(),
+  network: networkBase.partial().superRefine(validateNetwork).optional(),
+  updates: updatesBase.partial().superRefine(validateUpdates).optional(),
 })
 
 export const defaultAppConfig = appConfigSchema.parse({
   schemaVersion: 1,
   appearance: { ...DEFAULT_SETTINGS },
+  network: { mode: 'system', host: '', port: 7890 },
+  updates: { autoCheck: true, feedUrl: '' },
 })
 
 export const appNameSchema = z.literal(APP_NAME)

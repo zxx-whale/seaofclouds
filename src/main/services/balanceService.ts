@@ -4,6 +4,7 @@ import { providerPresets } from '../../shared/providerPresets'
 import type { BalanceItemDto, BalanceQueryResult } from '../../shared/types'
 import { redact } from './demandLog'
 import { SecretService } from './secretService'
+import { appFetch } from './httpClient'
 
 type Provider = { id: string; name: string; base_url: string; kind: string }
 const endpoints = {
@@ -95,7 +96,7 @@ export class BalanceService {
   private async requestJson(url: string, key: string): Promise<JsonResult> {
     const signal = AbortSignal.timeout(8000)
     try {
-      const response = await (this.config.fetchImpl ?? fetch)(url, {
+      const response = await (this.config.fetchImpl ?? appFetch)(url, {
         method: 'GET', headers: { Authorization: 'Bearer ' + key }, redirect: 'error', signal,
       })
       if (!response.ok) return { ok: false, error: 'HTTP ' + response.status }
@@ -152,7 +153,7 @@ export class BalanceService {
     const signal = AbortSignal.timeout(8000)
     let reason = 'Request failed'
     try {
-      const response = await (this.config.fetchImpl ?? fetch)(endpoint, {
+      const response = await (this.config.fetchImpl ?? appFetch)(endpoint, {
         method: 'GET', headers: { Authorization: 'Bearer ' + key }, redirect: 'error', signal,
       })
       if (!response.ok) return { ...item, status: 'failed', error: 'HTTP ' + response.status }

@@ -82,3 +82,12 @@ export const M7_CHANNELS = {
   cacheScan: 'cache:scan', cacheClean: 'cache:clean', cacheSetDir: 'cache:setDir',
   backupExport: 'backup:export', backupImport: 'backup:import',
 } as const
+
+export const M7B_CHANNELS = {
+  updateGetState: 'update:getState',
+  updateCheck: 'update:check',
+  updateDownload: 'update:download',
+  updateInstall: 'update:install',
+  networkResolveProxy: 'network:resolveProxy',
+} as const
+export const UPDATE_STATE_EVENT = 'update.state' as const

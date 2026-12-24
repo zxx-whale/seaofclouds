@@ -5,12 +5,17 @@ appId: com.seaofclouds.app
 productName: seaofclouds
 directories:
   output: release
+publish:
+  provider: generic
+  url: https://updates.example.com/seaofclouds
 files:
   - out/**/*
   - assets/**/*
 asarUnpack:
   - node_modules/better-sqlite3/**/*
 win:
+  # 代码签名通过环境变量 CSC_LINK / CSC_KEY_PASSWORD 提供，不在仓库内保存证书。
+  forceCodeSigning: false
   target:
     - nsis
   icon: assets/placeholder/icon.png
@@ -18,3 +23,7 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  installerLanguages:
+    - zh_CN
+    - en_US
+  multiLanguageInstaller: true

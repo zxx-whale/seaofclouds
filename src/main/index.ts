@@ -1,4 +1,4 @@
-import { app, BrowserWindow, nativeTheme } from 'electron'
+import { app, BrowserWindow, nativeTheme, webContents } from 'electron'
 import { closeDatabase, openDatabase } from './db'
 import { registerSettingsIpc } from './ipc/settings'
 import { registerAppIpc } from './ipc/app'
@@ -14,6 +14,10 @@ import { settingsService } from './services/settingsService'
 import { applyWindowTheme, createMainWindow, getMainWindow, setQuitting, updateWindowTitle } from './window'
 import { createTray, rebuildTrayMenu } from './tray'
 import { registerM7Ipc } from './ipc/m7'
+import { registerNetworkIpc } from './ipc/network'
+import { registerUpdatesIpc } from './ipc/updates'
+import { applyProxy } from './services/proxyService'
+import { UpdaterService } from './services/updater'
 
 const isSmoke = process.env.SMOKE === '1' || process.argv.includes('--smoke')
 let database: ReturnType<typeof openDatabase> | null = null
@@ -38,6 +42,18 @@ if (!gotLock) {
   app.whenReady().then(async () => {
     database = openDatabase()
     const settings = settingsService.load()
+    const config = settingsService.getConfig()
+    void applyProxy(config.network).catch(error => console.error('[network] proxy apply failed', error instanceof Error ? error.message : error))
+    const updater = new UpdaterService({
+      isPackaged: () => app.isPackaged,
+      currentVersion: () => app.getVersion(),
+      getUpdates: () => settingsService.getConfig().updates,
+      broadcast: state => {
+        for (const contents of webContents.getAllWebContents()) contents.send('update.state', state)
+      },
+    })
+    registerUpdatesIpc(updater)
+    registerNetworkIpc()
     const cache = registerM7Ipc(database)
     await cache.prepare()
     void cache.autoClean()
@@ -62,6 +78,7 @@ if (!gotLock) {
       applyWindowTheme(snapshot.resolvedTheme)
       updateWindowTitle()
       refreshTray()
+      void applyProxy(snapshot.network).catch(error => console.error('[network] proxy apply failed', error instanceof Error ? error.message : error))
     })
     registerAppIpc(database)
     registerProjectsIpc(database)
@@ -71,6 +88,7 @@ if (!gotLock) {
     demands = registerDemandsIpc(database)
     window.webContents.on('did-finish-load', () => demands?.broker.replay())
     demands.recover()
+    void updater.start()
     void new AgentRegistry(database).detect().catch((error) => console.error('[agents] auto-detect failed', error instanceof Error ? error.message : error))
     nativeTheme.on('updated', () => {
       if (settingsService.get().theme === 'system') {

@@ -17,6 +17,19 @@ export interface RuntimeSettings { agentConcurrency: number; closeToTray: boolea
 export interface TimeoutSettings { planMs: number; executeMs: number; verifyMs: number; permissionConfirmMs: number }
 export interface BalanceSettings { warnThreshold: number } // 0 关闭提醒
 export interface ShortcutSettings { submitDemand: string }
+export type ProxyMode = 'system' | 'custom'
+export interface NetworkSettings { mode: ProxyMode; host: string; port: number }
+export interface UpdateSettings { autoCheck: boolean; feedUrl: string }
+export type UpdateStatus = 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error' | 'disabled'
+export interface UpdateStateDto {
+  status: UpdateStatus
+  currentVersion: string
+  version?: string
+  releaseNotes?: string
+  percent?: number
+  error?: string
+  reason?: 'dev' | 'no-feed' | 'invalid-feed'
+}
 export type CacheCategory = 'logs' | 'sessions' | 'responses' | 'artifacts'
 export interface CacheCategoryDto { key: CacheCategory; bytes: number; files: number }
 export interface CacheStatsDto { dir: string; totalBytes: number; totalFiles: number; categories: CacheCategoryDto[]; scannedAt: string }
@@ -32,6 +45,8 @@ export interface SettingsPatch extends Partial<AppSettings> {
   notifications?: Partial<NotificationSettings>
   runtime?: Partial<RuntimeSettings>
   timeouts?: Partial<TimeoutSettings>
+  network?: Partial<NetworkSettings>
+  updates?: Partial<UpdateSettings>
   onboardingDone?: boolean
 }
 
@@ -45,6 +60,8 @@ export interface SettingsSnapshot {
   notifications: NotificationSettings
   runtime: RuntimeSettings
   timeouts: TimeoutSettings
+  network: NetworkSettings
+  updates: UpdateSettings
   onboardingDone: boolean
   appVersion: string
 }
@@ -58,6 +75,8 @@ export interface AppConfig {
   notifications?: Partial<NotificationSettings>
   runtime?: Partial<RuntimeSettings>
   timeouts?: Partial<TimeoutSettings>
+  network?: Partial<NetworkSettings>
+  updates?: Partial<UpdateSettings>
   onboardingDone?: boolean
 }
 
@@ -103,6 +122,7 @@ export type AppErrorCode =
   | 'provider.testFailed'
   | 'provider.fetchModelsFailed'
   | 'secret.unavailable'
+  | 'network.invalidProxy' | 'update.checkFailed' | 'update.downloadFailed' | 'update.installFailed'
   | 'cache.invalidDir' | 'cache.cleanFailed' | 'backup.invalidFile' | 'backup.importFailed'
   | 'unknown'
 

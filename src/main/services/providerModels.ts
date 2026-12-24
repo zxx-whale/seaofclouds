@@ -1,4 +1,5 @@
 import type { ProviderProtocol } from '../../shared/providerPresets'
+import { appFetch } from './httpClient'
 
 /** 显式传入空数组表示清空选择，只有缺少 models 时才回退到旧字段。 */
 export function selectedModels(input: { models?: string[]; model?: string }): string[] {
@@ -81,7 +82,7 @@ export async function requestModels(baseUrl: string, protocol: ProviderProtocol,
   let response: Response
   let text: string
   try {
-    response = await fetch(normalizeModelsUrl(baseUrl, protocol), {
+    response = await appFetch(normalizeModelsUrl(baseUrl, protocol), {
       method: 'GET', signal, redirect: 'error',
       headers: { Accept: 'application/json', ...authHeaders(protocol, key) },
     })
