@@ -1,4 +1,5 @@
-import type { AgentKind, AppLanguage, FontSize, Theme } from './constants'
+import type { AgentKind, AppLanguage, DemandStatus, FontSize, Theme } from './constants'
+export type { DemandStatus } from './constants'
 import type { ProviderProtocol } from './providerPresets'
 
 export interface AppSettings {
@@ -16,6 +17,8 @@ export interface SettingsSnapshot {
 export interface AppConfig {
   schemaVersion: 1
   appearance: AppSettings
+  runtime?: { agentConcurrency?: number }
+  timeouts?: { planMs?: number; executeMs?: number; verifyMs?: number; permissionConfirmMs?: number }
 }
 
 export interface ProviderPreset {
@@ -30,6 +33,12 @@ export interface ProviderPreset {
 }
 
 export type AppErrorCode =
+  | 'demand.projectRequired' | 'demand.requirementRequired'
+  | 'demand.rejectReasonRequired' | 'demand.denyReasonRequired'
+  | 'demand.notFound' | 'demand.invalidState' | 'demand.pathMissing'
+  | 'demand.agentUnavailable' | 'demand.permissionUnsupported'
+  | 'demand.planRejectLimit' | 'demand.retryLimit' | 'demand.planGenFailed'
+  | 'demand.rollbackUnsupported' | 'demand.rollbackFailed' | 'permission.notFound'
   | 'project.duplicatePath'
   | 'project.pathInvalid'
   | 'project.pathNotFound'
@@ -147,3 +156,116 @@ export interface ProviderTestResult {
   ok: boolean
   error?: { code: string; detail?: string }
 }
+
+export type OutputLocale = SettingsSnapshot['resolvedLocale']
+export interface DemandInput { projectId: string; agentId?: string; requirement: string }
+export interface DemandDto {
+  id: string
+  projectId: string
+  projectName: string
+  projectPath: string
+  agentId: string
+  agentName: string
+  title: string
+  requirement: string
+  status: DemandStatus
+  stage: string | null
+  planRejectCount: number
+  execRetryCount: number
+  failureCode: string | null
+  failureDetail: string | null
+  failureStep: string | null
+  failedAt: string | null
+  currentPlanId: string | null
+  rolledBackAt: string | null
+  uiLocale: OutputLocale
+  titleLocale: OutputLocale | null
+  queueAhead: number | null
+  createdAt: string
+  updatedAt: string
+  finishedAt: string | null
+}
+export interface PlanStep { title: string; detail?: string }
+export interface PlanAcceptanceItem { id: string; text: string }
+export interface PlanDto {
+  id: string
+  demandId: string
+  version: number
+  locale: OutputLocale
+  rejectReason: string | null
+  summary: string
+  contentMd: string
+  steps: PlanStep[]
+  acceptance: PlanAcceptanceItem[]
+  risks: string[]
+  createdAt: string
+}
+export interface AcceptanceItemResult { criterionId: string; result: 'PASS' | 'FAIL'; evidence: string }
+export interface AcceptanceReportDto {
+  id: string
+  attemptId: string
+  planId: string
+  overall: 'PASS' | 'FAIL'
+  items: AcceptanceItemResult[]
+  rawText: string
+  locale: OutputLocale
+  createdAt: string
+}
+export interface AttemptDto {
+  id: string
+  demandId: string
+  planId: string | null
+  kind: 'EXECUTE' | 'VERIFY'
+  attemptNo: number
+  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'ABORTED'
+  exitCode: number | null
+  errorCode: string | null
+  errorDetail: string | null
+  startedAt: string
+  endedAt: string | null
+  durationMs: number | null
+  logPath: string | null
+  diffPath: string | null
+  locale: OutputLocale
+}
+export interface FileChangeDto {
+  path: string
+  changeType: 'ADDED' | 'MODIFIED' | 'DELETED' | 'RENAMED'
+  oldPath: string | null
+  additions: number
+  deletions: number
+  isBinary: boolean
+}
+export interface DiffDto { isGit: boolean; files: FileChangeDto[]; patch: string }
+export interface DemandDetail {
+  demand: DemandDto
+  plan: PlanDto | null
+  report: AcceptanceReportDto | null
+  attempts: AttemptDto[]
+  diff: DiffDto | null
+}
+export interface LogOptions { beforeSeq?: number; limit?: number }
+export interface LogLine {
+  seq: number
+  ts: string
+  source: 'app' | 'cli'
+  level: 'info' | 'warn' | 'error'
+  text?: string
+  code?: string
+  args?: Record<string, string | number>
+}
+export interface DemandLog { attemptId: string; lines: LogLine[] }
+export interface PermissionDto {
+  id: string
+  demandId: string
+  attemptId: string
+  riskType: 'delete' | 'overwrite' | 'systemCommand' | 'outsideProject' | 'unknown'
+  operation: string
+  command: string
+  targetPaths: string[]
+  agentName: string
+  status: 'PENDING' | 'ALLOWED' | 'DENIED' | 'TIMEOUT'
+  requestedAt: string
+  expiresAt: string
+}
+export interface PermissionResult { id: string; status: Exclude<PermissionDto['status'], 'PENDING'> }

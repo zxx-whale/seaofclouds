@@ -1,3 +1,6 @@
+extraResources:
+  - from: resources/hooks
+    to: hooks
 appId: com.seaofclouds.app
 productName: seaofclouds
 directories:

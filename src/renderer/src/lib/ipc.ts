@@ -1,6 +1,6 @@
 import type { AppSettings, SettingsSnapshot } from '../../../shared/types';
-import type { AppLanguage, FontSize, Theme } from '../../../shared/constants';
-import type { MessageKey, MessageParams } from '../../../shared/i18n';
+import type { AppLanguage, DemandStatus, FontSize, Theme } from '../../../shared/constants';
+import type { Locale, MessageKey, MessageParams } from '../../../shared/i18n';
 import type {
   AgentCapabilities,
   AgentDto,
@@ -45,6 +45,181 @@ export function providerModelsOf(provider: ProviderDto): string[] {
 export type ResolvedLocale = SettingsSnapshot['resolvedLocale'];
 export type ResolvedTheme = SettingsSnapshot['resolvedTheme'];
 
+// M3 DTO shapes mirror docs/.m3-contract.md §4. Kept locally so the renderer
+// compiles while the main/preload changes land in parallel.
+export interface DemandDto {
+  id: string;
+  projectId: string;
+  projectName: string;
+  projectPath: string;
+  agentId: string | null;
+  agentName: string | null;
+  title: string;
+  requirement: string;
+  status: DemandStatus;
+  stage: string | null;
+  planRejectCount: number;
+  execRetryCount: number;
+  failureCode: string | null;
+  failureDetail: string | null;
+  failureStep: string | null;
+  failedAt: string | null;
+  currentPlanId: string | null;
+  rolledBackAt: string | null;
+  uiLocale: Locale;
+  titleLocale: Locale | null;
+  queueAhead: number | null;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+export interface PlanStep {
+  title: string;
+  detail?: string;
+}
+
+export interface PlanAcceptanceItem {
+  id: string;
+  text: string;
+}
+
+export interface PlanDto {
+  id: string;
+  demandId: string;
+  version: number;
+  locale: Locale;
+  rejectReason: string | null;
+  summary: string;
+  contentMd: string;
+  steps: PlanStep[];
+  acceptance: PlanAcceptanceItem[];
+  risks: string[];
+  createdAt: string;
+}
+
+export interface AcceptanceItemResult {
+  criterionId: string;
+  result: 'PASS' | 'FAIL';
+  evidence: string;
+}
+
+export interface AcceptanceReportDto {
+  id: string;
+  attemptId: string;
+  planId: string;
+  overall: 'PASS' | 'FAIL';
+  items: AcceptanceItemResult[];
+  rawText: string;
+  locale: Locale;
+  createdAt: string;
+}
+
+export interface AttemptDto {
+  id: string;
+  demandId: string;
+  planId: string | null;
+  kind: 'EXECUTE' | 'VERIFY';
+  attemptNo: number;
+  status: 'RUNNING' | 'SUCCEEDED' | 'FAILED' | 'ABORTED';
+  exitCode: number | null;
+  errorCode: string | null;
+  errorDetail: string | null;
+  startedAt: string;
+  endedAt: string | null;
+  durationMs: number | null;
+  logPath: string | null;
+  diffPath: string | null;
+  locale: Locale;
+}
+
+export interface FileChangeDto {
+  path: string;
+  changeType: 'ADDED' | 'MODIFIED' | 'DELETED' | 'RENAMED';
+  oldPath: string | null;
+  additions: number;
+  deletions: number;
+  isBinary: boolean;
+}
+
+export interface DiffDto {
+  isGit: boolean;
+  files: FileChangeDto[];
+  patch: string;
+}
+
+export interface DemandDetail {
+  demand: DemandDto;
+  plan: PlanDto | null;
+  report: AcceptanceReportDto | null;
+  attempts: AttemptDto[];
+  diff: DiffDto | null;
+}
+
+export interface LogLine {
+  seq: number;
+  ts: string;
+  source: 'app' | 'cli';
+  level: 'info' | 'warn' | 'error';
+  text?: string;
+  code?: string;
+  args?: Record<string, string | number>;
+}
+
+export interface PermissionDto {
+  id: string;
+  demandId: string;
+  attemptId: string;
+  riskType: 'delete' | 'overwrite' | 'systemCommand' | 'outsideProject' | 'unknown';
+  operation: string;
+  command: string;
+  targetPaths: string[];
+  agentName: string;
+  status: 'PENDING' | 'ALLOWED' | 'DENIED' | 'TIMEOUT';
+  requestedAt: string;
+  expiresAt: string;
+}
+
+export interface CreateDemandInput {
+  projectId: string;
+  agentId?: string;
+  requirement: string;
+}
+
+export type DemandLogOptions = { beforeSeq?: number; limit?: number };
+export type PermissionRespondResult = {
+  id: string;
+  status: 'ALLOWED' | 'DENIED' | 'TIMEOUT';
+};
+
+type DemandsSection = {
+  create(input: CreateDemandInput): Promise<ApiResult<DemandDto>>;
+  list(): Promise<ApiResult<DemandDto[]>>;
+  get(id: string): Promise<ApiResult<DemandDetail>>;
+  approvePlan(id: string): Promise<ApiResult<DemandDto>>;
+  rejectPlan(id: string, reason: string): Promise<ApiResult<DemandDto>>;
+  abort(id: string): Promise<ApiResult<DemandDto>>;
+  retry(id: string): Promise<ApiResult<DemandDto>>;
+  cancelQueued(id: string): Promise<ApiResult<{ id: string }>>;
+  accept(id: string): Promise<ApiResult<DemandDto>>;
+  rejectAcceptance(id: string, reason: string): Promise<ApiResult<DemandDto>>;
+  getLogs(attemptId: string, opts?: DemandLogOptions): Promise<ApiResult<LogLine[]>>;
+  getDiff(demandId: string): Promise<ApiResult<DiffDto>>;
+  rollback(demandId: string): Promise<ApiResult<DemandDto>>;
+};
+
+type PermissionsSection = {
+  respond(id: string, allowed: boolean): Promise<ApiResult<PermissionRespondResult>>;
+};
+
+interface M3Bridge {
+  demands?: DemandsSection;
+  permissions?: PermissionsSection;
+  onDemandUpdated?: (cb: (d: DemandDto) => void) => () => void;
+  onDemandLog?: (cb: (payload: { attemptId: string; lines: LogLine[] }) => void) => () => void;
+  onPermissionRequested?: (cb: (p: PermissionDto) => void) => () => void;
+}
+
 type Bridge = typeof window.api;
 
 export class ApiError extends Error {
@@ -73,6 +248,21 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'provider.testFailed': 'errors.provider.testFailed',
   'provider.fetchModelsFailed': 'errors.provider.fetchModelsFailed',
   'secret.unavailable': 'errors.secret.unavailable',
+  'demand.projectRequired': 'errors.demand.projectRequired',
+  'demand.requirementRequired': 'errors.demand.requirementRequired',
+  'demand.rejectReasonRequired': 'errors.demand.rejectReasonRequired',
+  'demand.denyReasonRequired': 'errors.demand.denyReasonRequired',
+  'demand.notFound': 'errors.demand.notFound',
+  'demand.invalidState': 'errors.demand.invalidState',
+  'demand.pathMissing': 'errors.demand.pathMissing',
+  'demand.agentUnavailable': 'errors.demand.agentUnavailable',
+  'demand.permissionUnsupported': 'errors.demand.permissionUnsupported',
+  'demand.planRejectLimit': 'errors.demand.planRejectLimit',
+  'demand.retryLimit': 'errors.demand.retryLimit',
+  'demand.rollbackUnsupported': 'errors.demand.rollbackUnsupported',
+  'demand.rollbackFailed': 'errors.demand.rollbackFailed',
+  'permission.notFound': 'errors.permission.notFound',
+  'demand.planGenFailed': 'errors.demand.planGenFailed',
 };
 
 export type TFunction = (key: MessageKey, params?: MessageParams) => string;
@@ -254,4 +444,111 @@ export async function getProviderEnvAvailable(
     throw new Error('window.api.providers.envAvailable is not available');
   }
   return unwrapResult(await section.envAvailable(keys));
+}
+
+function getM3(): Partial<M3Bridge> {
+  return getApi() as unknown as Partial<M3Bridge>;
+}
+
+function getDemandsSection(): DemandsSection {
+  const section = getM3().demands;
+  if (!section) throw new Error('window.api.demands is not available');
+  return section;
+}
+
+function getPermissionsSection(): PermissionsSection {
+  const section = getM3().permissions;
+  if (!section) throw new Error('window.api.permissions is not available');
+  return section;
+}
+
+export async function createDemand(input: CreateDemandInput): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().create(input));
+}
+
+export async function listDemands(): Promise<DemandDto[]> {
+  return unwrapResult(await getDemandsSection().list());
+}
+
+export async function getDemand(id: string): Promise<DemandDetail> {
+  return unwrapResult(await getDemandsSection().get(id));
+}
+
+export async function approveDemandPlan(id: string): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().approvePlan(id));
+}
+
+export async function rejectDemandPlan(id: string, reason: string): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().rejectPlan(id, reason));
+}
+
+export async function abortDemand(id: string): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().abort(id));
+}
+
+export async function retryDemand(id: string): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().retry(id));
+}
+
+export async function cancelQueuedDemand(id: string): Promise<{ id: string }> {
+  return unwrapResult(await getDemandsSection().cancelQueued(id));
+}
+
+export async function acceptDemand(id: string): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().accept(id));
+}
+
+export async function rejectDemandAcceptance(id: string, reason: string): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().rejectAcceptance(id, reason));
+}
+
+export async function getDemandLogs(
+  attemptId: string,
+  opts?: DemandLogOptions,
+): Promise<LogLine[]> {
+  return unwrapResult(await getDemandsSection().getLogs(attemptId, opts));
+}
+
+export async function getDemandDiff(demandId: string): Promise<DiffDto> {
+  return unwrapResult(await getDemandsSection().getDiff(demandId));
+}
+
+export async function rollbackDemand(demandId: string): Promise<DemandDto> {
+  return unwrapResult(await getDemandsSection().rollback(demandId));
+}
+
+export async function respondPermission(
+  id: string,
+  allowed: boolean,
+): Promise<PermissionRespondResult> {
+  return unwrapResult(await getPermissionsSection().respond(id, allowed));
+}
+
+export function onDemandUpdated(cb: (demand: DemandDto) => void): () => void {
+  try {
+    const fn = getM3().onDemandUpdated;
+    return typeof fn === 'function' ? fn(cb) : () => {};
+  } catch {
+    return () => {};
+  }
+}
+
+export function onDemandLog(
+  cb: (payload: { attemptId: string; lines: LogLine[] }) => void,
+): () => void {
+  try {
+    const fn = getM3().onDemandLog;
+    return typeof fn === 'function' ? fn(cb) : () => {};
+  } catch {
+    return () => {};
+  }
+}
+
+export function onPermissionRequested(cb: (permission: PermissionDto) => void): () => void {
+  try {
+    const fn = getM3().onPermissionRequested;
+    return typeof fn === 'function' ? fn(cb) : () => {};
+  } catch {
+    return () => {};
+  }
 }

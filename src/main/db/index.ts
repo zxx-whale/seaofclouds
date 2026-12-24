@@ -1,8 +1,8 @@
 import Database from 'better-sqlite3'
-import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import { initialMigrationSql } from './migrationSql'
+import { initialMigrationSql, m3MigrationSql } from './migrationSql'
 
 export function getDataDir(): string {
   if (process.env.SOF_DATA_DIR) return process.env.SOF_DATA_DIR
@@ -13,13 +13,17 @@ export function getDatabasePath(): string {
   return join(getDataDir(), 'seaofclouds.db')
 }
 
-function getMigrationSql(): string {
-  const candidates = [
-    join(__dirname, 'migrations', '001_initial.sql'),
-    join(process.cwd(), 'src', 'main', 'db', 'migrations', '001_initial.sql'),
-  ]
-  const file = candidates.find(existsSync)
-  return file ? readFileSync(file, 'utf8') : initialMigrationSql
+/** 只从应用自身目录加载脚本，打包时回退到内嵌 SQL。 */
+function migrations() {
+  const scripts = new Map([[1, initialMigrationSql], [2, m3MigrationSql]])
+  const dir = join(__dirname, 'migrations')
+  if (existsSync(dir)) {
+    for (const file of readdirSync(dir)) {
+      const match = /^(\d+)_.*\.sql$/.exec(file)
+      if (match) scripts.set(Number(match[1]), readFileSync(join(dir, file), 'utf8'))
+    }
+  }
+  return Array.from(scripts).sort(([a], [b]) => a - b)
 }
 
 export function openDatabase(): Database.Database {
@@ -34,17 +38,22 @@ export function openDatabase(): Database.Database {
 }
 
 export function migrateDatabase(db: Database.Database): void {
-  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)')
-  const applied = db.prepare('SELECT version FROM schema_migrations ORDER BY version').all() as Array<{ version: number }>
-  if (applied.some((row) => row.version === 1)) return
-  if (existsSync(getDatabasePath()) && statSync(getDatabasePath()).size > 0) {
-    copyFileSync(getDatabasePath(), `${getDatabasePath()}.bak.${Date.now()}`)
+  const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as { name: string }[]
+  const applied = tables.some(t => t.name === 'schema_migrations')
+    ? db.prepare('SELECT version FROM schema_migrations').all() as { version: number }[] : []
+  const pending = migrations().filter(([v]) => !applied.some(row => row.version === v))
+  if (!pending.length) return
+  // VACUUM INTO 包含尚未从 WAL 写回主库的已提交数据。
+  if (tables.length && db.name && !db.memory) {
+    db.prepare('VACUUM INTO ?').run(`${db.name}.bak.${Date.now()}`)
   }
-  const apply = db.transaction(() => {
-    db.exec(getMigrationSql())
-    db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES(?, ?)').run(1, new Date().toISOString())
-  })
-  apply()
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)')
+  for (const [version, sql] of pending) {
+    db.transaction(() => {
+      db.exec(sql)
+      db.prepare('INSERT INTO schema_migrations(version, applied_at) VALUES(?, ?)').run(version, new Date().toISOString())
+    })()
+  }
 }
 
 export function closeDatabase(db: Database.Database): void {

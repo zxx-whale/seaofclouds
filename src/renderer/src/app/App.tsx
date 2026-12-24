@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
+import { PermissionDialog } from '../components/demand/PermissionDialog';
 import { ToastProvider } from '../components/ui';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { onSettingsUpdated, type ResolvedLocale } from '../lib/ipc';
+import { useDemandStore } from '../stores/demandStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { AppRouter } from './router';
 import { LoadErrorScreen, LoadingScreen } from './StatusScreens';
@@ -25,6 +27,11 @@ export function App() {
     return unsubscribe;
   }, [initialize, applySnapshot]);
 
+  useEffect(() => {
+    const stop = useDemandStore.getState().start();
+    return stop;
+  }, []);
+
   const locale = snapshot?.resolvedLocale ?? guessLocale();
 
   return (
@@ -37,6 +44,7 @@ export function App() {
         ) : (
           <LoadingScreen />
         )}
+        <PermissionDialog />
       </ToastProvider>
     </I18nProvider>
   );

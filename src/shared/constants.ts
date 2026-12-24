@@ -1,5 +1,5 @@
 export const APP_NAME = 'seaofclouds'
-export const SCHEMA_VERSION = 1
+export const SCHEMA_VERSION = 2
 export const SETTINGS_UPDATED_EVENT = 'settings.updated'
 export const SETTINGS_GET_CHANNEL = 'settings:get'
 export const SETTINGS_UPDATE_CHANNEL = 'settings:update'
@@ -46,3 +46,13 @@ export type AppLanguage = 'system' | 'zh-CN' | 'en-US'
 
 export const STATUS_VALUES = ['PENDING', 'PLAN_REVIEW', 'RUNNING', 'AWAITING_ACCEPTANCE', 'SUCCESS', 'FAILED', 'ABORTED'] as const
 export type DemandStatus = (typeof STATUS_VALUES)[number]
+
+export const M3_EVENTS = { updated: 'demand.updated', log: 'demand.log', permission: 'permission.requested' } as const
+export const M3_CHANNELS = {
+  create: 'demands:create', list: 'demands:list', get: 'demands:get',
+  approvePlan: 'demands:approvePlan', rejectPlan: 'demands:rejectPlan',
+  abort: 'demands:abort', retry: 'demands:retry', cancelQueued: 'demands:cancelQueued',
+  accept: 'demands:accept', rejectAcceptance: 'demands:rejectAcceptance',
+  getLogs: 'demands:getLogs', getDiff: 'demands:getDiff', rollback: 'demands:rollback',
+  respond: 'permissions:respond',
+} as const

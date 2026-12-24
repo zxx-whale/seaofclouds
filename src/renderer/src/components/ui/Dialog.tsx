@@ -12,6 +12,7 @@ export interface DialogProps {
   children?: ReactNode;
   footer?: ReactNode;
   contentClassName?: string;
+  onOpenAutoFocus?: (event: Event) => void;
 }
 
 export function Dialog({
@@ -22,13 +23,17 @@ export function Dialog({
   children,
   footer,
   contentClassName,
+  onOpenAutoFocus,
 }: DialogProps) {
   const { t } = useT();
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="dialog-overlay" />
-        <DialogPrimitive.Content className={cn('dialog-content', contentClassName)}>
+        <DialogPrimitive.Content
+          className={cn('dialog-content', contentClassName)}
+          onOpenAutoFocus={onOpenAutoFocus}
+        >
           <div className="dialog-header">
             <DialogPrimitive.Title className="dialog-title">{title}</DialogPrimitive.Title>
             <DialogPrimitive.Close className="icon-btn" aria-label={t('common.close')}>

@@ -11,7 +11,21 @@ export const appSettingsSchema = z.object({
 export const appConfigSchema = z.object({
   schemaVersion: z.literal(1),
   appearance: appSettingsSchema,
+  runtime: z.object({ agentConcurrency: z.number().int().positive().optional() }).passthrough().optional(),
+  timeouts: z.object({
+    planMs: z.number().int().positive().max(2147483647).optional(),
+    executeMs: z.number().int().positive().max(2147483647).optional(),
+    verifyMs: z.number().int().positive().max(2147483647).optional(),
+    permissionConfirmMs: z.number().int().positive().max(300000).optional(),
+  }).optional(),
 })
+
+export const demandInputSchema = z.object({
+  projectId: z.string().default(''), agentId: z.string().optional(), requirement: z.string().default(''),
+})
+export const logOptionsSchema = z.object({
+  beforeSeq: z.number().int().positive().optional(), limit: z.number().int().positive().optional(),
+}).optional()
 
 export const settingsPatchSchema = appSettingsSchema.partial()
 

@@ -5,6 +5,7 @@ import { registerAppIpc } from './ipc/app'
 import { registerProjectsIpc } from './ipc/projects'
 import { registerAgentsIpc } from './ipc/agents'
 import { registerProvidersIpc } from './ipc/providers'
+import { registerDemandsIpc } from './ipc/demands'
 import { AgentRegistry } from './services/agentRegistry'
 import { i18nService } from './services/i18nService'
 import { settingsService } from './services/settingsService'
@@ -14,6 +15,8 @@ import { createTray, rebuildTrayMenu } from './tray'
 const isSmoke = process.env.SMOKE === '1' || process.argv.includes('--smoke')
 let database: ReturnType<typeof openDatabase> | null = null
 let trayCreated = false
+let demands: ReturnType<typeof registerDemandsIpc> | undefined
+let shuttingDown = false
 
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
@@ -47,6 +50,9 @@ if (!gotLock) {
     registerProjectsIpc(database)
     registerAgentsIpc(database)
     registerProvidersIpc(database)
+    demands = registerDemandsIpc(database)
+    window.webContents.on('did-finish-load', () => demands?.broker.replay())
+    demands.recover()
     void new AgentRegistry(database).detect().catch((error) => console.error('[agents] auto-detect failed', error instanceof Error ? error.message : error))
     nativeTheme.on('updated', () => {
       if (settingsService.get().theme === 'system') {
@@ -103,8 +109,19 @@ if (!gotLock) {
     }
   })
 
-  app.on('before-quit', () => {
+  app.on('before-quit', event => {
     setQuitting(true)
+    if (demands) {
+      event.preventDefault()
+      if (!shuttingDown) {
+        shuttingDown = true
+        void demands.shutdown().finally(() => {
+          demands = undefined
+          app.quit()
+        })
+      }
+      return
+    }
     if (database) closeDatabase(database)
   })
   app.on('activate', () => {

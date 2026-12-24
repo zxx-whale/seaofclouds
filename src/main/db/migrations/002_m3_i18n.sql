@@ -1,0 +1,10 @@
+ALTER TABLE demands ADD COLUMN ui_locale TEXT NOT NULL DEFAULT 'zh-CN';
+ALTER TABLE demands ADD COLUMN title_locale TEXT;
+ALTER TABLE demands ADD COLUMN failure_code TEXT;
+ALTER TABLE demands ADD COLUMN failure_detail TEXT;
+UPDATE demands SET failure_code = 'LEGACY', failure_detail = failure_reason WHERE failure_reason IS NOT NULL;
+ALTER TABLE plans ADD COLUMN locale TEXT NOT NULL DEFAULT 'zh-CN';
+ALTER TABLE attempts ADD COLUMN locale TEXT NOT NULL DEFAULT 'zh-CN';
+ALTER TABLE attempts ADD COLUMN error_code TEXT;
+ALTER TABLE attempts ADD COLUMN error_detail TEXT;
+ALTER TABLE acceptance_reports ADD COLUMN locale TEXT NOT NULL DEFAULT 'zh-CN';

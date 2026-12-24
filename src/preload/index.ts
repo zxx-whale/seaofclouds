@@ -1,9 +1,35 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { M3_CHANNELS as channels, M3_EVENTS } from '../shared/constants'
 import { M2_IPC_CHANNELS, SETTINGS_GET_CHANNEL, SETTINGS_UPDATED_EVENT, SETTINGS_UPDATE_CHANNEL } from '../shared/constants'
 import type { AgentDto, AgentTestResult, ApiResult, AppSettings, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 import type { SeaOfCloudsApi } from './api'
 
+function subscribe<T>(channel: string, callback: (payload: T) => void) {
+  const listener = (_event: Electron.IpcRendererEvent, payload: T) => callback(payload)
+  ipcRenderer.on(channel, listener)
+  return () => { ipcRenderer.removeListener(channel, listener) }
+}
+
 const api: SeaOfCloudsApi = {
+  demands: {
+    create: input => ipcRenderer.invoke(channels.create, input),
+    list: () => ipcRenderer.invoke(channels.list),
+    get: id => ipcRenderer.invoke(channels.get, id),
+    approvePlan: id => ipcRenderer.invoke(channels.approvePlan, id),
+    rejectPlan: (id, reason) => ipcRenderer.invoke(channels.rejectPlan, id, reason),
+    abort: id => ipcRenderer.invoke(channels.abort, id),
+    retry: id => ipcRenderer.invoke(channels.retry, id),
+    cancelQueued: id => ipcRenderer.invoke(channels.cancelQueued, id),
+    accept: id => ipcRenderer.invoke(channels.accept, id),
+    rejectAcceptance: (id, reason) => ipcRenderer.invoke(channels.rejectAcceptance, id, reason),
+    getLogs: (id, options) => ipcRenderer.invoke(channels.getLogs, id, options),
+    getDiff: id => ipcRenderer.invoke(channels.getDiff, id),
+    rollback: id => ipcRenderer.invoke(channels.rollback, id),
+  },
+  permissions: { respond: (id, allowed) => ipcRenderer.invoke(channels.respond, id, allowed) },
+  onDemandUpdated: cb => subscribe(M3_EVENTS.updated, cb),
+  onDemandLog: cb => subscribe(M3_EVENTS.log, cb),
+  onPermissionRequested: cb => subscribe(M3_EVENTS.permission, cb),
   settings: {
     get: () => ipcRenderer.invoke(SETTINGS_GET_CHANNEL) as Promise<SettingsSnapshot>,
     update: (patch: Partial<AppSettings>) => ipcRenderer.invoke(SETTINGS_UPDATE_CHANNEL, patch) as Promise<SettingsSnapshot>,

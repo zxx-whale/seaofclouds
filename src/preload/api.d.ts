@@ -1,6 +1,26 @@
 import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AppSettings, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 
+import type { DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 export interface SeaOfCloudsApi {
+  demands: {
+    create(input: DemandInput): Promise<ApiResult<DemandDto>>
+    list(): Promise<ApiResult<DemandDto[]>>
+    get(id: string): Promise<ApiResult<DemandDetail>>
+    approvePlan(id: string): Promise<ApiResult<DemandDto>>
+    rejectPlan(id: string, reason: string): Promise<ApiResult<DemandDto>>
+    abort(id: string): Promise<ApiResult<DemandDto>>
+    retry(id: string): Promise<ApiResult<DemandDto>>
+    cancelQueued(id: string): Promise<ApiResult<{ id: string }>>
+    accept(id: string): Promise<ApiResult<DemandDto>>
+    rejectAcceptance(id: string, reason: string): Promise<ApiResult<DemandDto>>
+    getLogs(attemptId: string, opts?: LogOptions): Promise<ApiResult<LogLine[]>>
+    getDiff(demandId: string): Promise<ApiResult<DiffDto>>
+    rollback(demandId: string): Promise<ApiResult<DemandDto>>
+  }
+  permissions: { respond(id: string, allowed: boolean): Promise<ApiResult<PermissionResult>> }
+  onDemandUpdated(cb: (d: DemandDto) => void): () => void
+  onDemandLog(cb: (payload: DemandLog) => void): () => void
+  onPermissionRequested(cb: (p: PermissionDto) => void): () => void
   settings: {
     get(): Promise<SettingsSnapshot>
     update(patch: Partial<AppSettings>): Promise<SettingsSnapshot>

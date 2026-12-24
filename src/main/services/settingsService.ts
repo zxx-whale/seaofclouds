@@ -40,10 +40,14 @@ export class SettingsService {
     return this.config.appearance
   }
 
+  getRuntime() {
+    return { concurrency: this.config.runtime?.agentConcurrency ?? 1, timeouts: this.config.timeouts ?? {} }
+  }
+
   update(patch: Partial<AppSettings>): AppSettings {
     const safePatch = settingsPatchSchema.parse(patch)
     this.config = {
-      schemaVersion: 1,
+      ...this.config,
       appearance: { ...this.config.appearance, ...safePatch },
     }
     this.save()

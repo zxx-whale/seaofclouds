@@ -52,6 +52,7 @@ async function resolveExecutable(command: string): Promise<string | null> {
 
 /** 手动选择和旧的 custom 记录也必须识别桌面版，不能将其作为 CLI 执行。 */
 function adapterForPath(path: string): AgentAdapter {
+  if (/fake-agent/i.test(path)) return { ...claudeCodeAdapter, kind: 'custom', name: 'fake-agent' }
   const command = basename(path).toLowerCase().replace(/\.(cmd|exe|bat)$/, '')
   const override = process.env.SOF_WORKBUDDY_PATH
   if (override && normalizeExecutablePath(override) === normalizeExecutablePath(path)) return workBuddyAdapter
@@ -65,6 +66,9 @@ function adapterForPath(path: string): AgentAdapter {
 /** Windows 的 npm 脚本需要 cmd。路径通过变量传入，支持带空格的安装目录。 */
 function execProbe(executablePath: string, flag: '--version' | '--help', maxBuffer: number) {
   const options = { timeout: 5000, windowsHide: true, maxBuffer }
+  if (/fake-agent.*\.mjs$/i.test(executablePath)) {
+    return execFileAsync(process.execPath, [executablePath, flag], { ...options, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } })
+  }
   if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(executablePath)) {
     return execFileAsync(process.env.ComSpec || 'cmd.exe', ['/d', '/v:off', '/s', '/c', `""%SOF_PROBE_EXE%" ${flag}"`], {
       ...options, windowsVerbatimArguments: true, env: { ...process.env, SOF_PROBE_EXE: executablePath },
@@ -84,7 +88,7 @@ async function probe(adapter: AgentAdapter, executablePath: string): Promise<{ v
   let help = ''
   try {
     const result = await execProbe(executablePath, '--version', 64 * 1024)
-    version = adapter.parseVersion(`${result.stdout}\n${result.stderr}`)
+    version = adapter.parseVersion(result.stdout || result.stderr.match(/\bv?\d+\.\d+(?:\.\d+)?\b/)?.[0] || '')
   } catch {
     throw new AgentProbeError('agent version probe failed')
   }
