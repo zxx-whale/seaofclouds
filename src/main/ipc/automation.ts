@@ -13,11 +13,13 @@ import { FlowService } from '../services/automation/flowService'
 import { i18nService } from '../services/i18nService'
 import { settingsService } from '../services/settingsService'
 import { notifyFlowConfirm } from '../services/notificationService'
+import { getCacheDir } from '../services/cachePaths'
 
 export function registerAutomationIpc(db: Database.Database, statusChanged: () => void) {
   const root = app.getAppPath()
   const config = {
     dataDir: getDataDir(),
+    cacheDir: getCacheDir,
     hook: join(app.isPackaged ? process.resourcesPath : join(root, 'resources'), 'hooks', 'permission-bridge.mjs'),
     fake: join(root, 'tests', 'fake-agent', 'fake-agent.mjs'),
     locale: () => i18nService.getLocale(),

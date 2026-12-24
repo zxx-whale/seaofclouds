@@ -61,6 +61,7 @@ export interface DocInput {
 }
 export interface AutomationConfig {
   dataDir: string; hook: string; fake: string
+  cacheDir?: string | (() => string)
   locale: () => OutputLocale
   runtime: () => { timeouts: { verifyMs?: number }; logLevel?: LogLevel }
   emit: (event: AutomationEvent) => void
@@ -82,7 +83,7 @@ export async function runDocument(config: AutomationConfig, input: DocInput) {
   try {
     const { dataDir, hook, fake } = config
     const run = agent.kind === 'claude-code' || isFake(agent) ? runCli : runDocCli
-    const result = await run({ agent, phase: 'doc', cwd: project.path, dataDir, hook, fake, prompt, log, signal })
+    const result = await run({ agent, phase: 'doc', cwd: project.path, dataDir, cacheDir: config.cacheDir, hook, fake, prompt, log, signal })
     signal.throwIfAborted()
     if (result.failed || !result.text.trim()) {
       const detail = result.detail || result.text.trim() || 'CLI_EXIT_' + (result.exitCode ?? 'SIGNAL')

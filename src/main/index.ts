@@ -13,6 +13,7 @@ import { i18nService } from './services/i18nService'
 import { settingsService } from './services/settingsService'
 import { applyWindowTheme, createMainWindow, getMainWindow, setQuitting, updateWindowTitle } from './window'
 import { createTray, rebuildTrayMenu } from './tray'
+import { registerM7Ipc } from './ipc/m7'
 
 const isSmoke = process.env.SMOKE === '1' || process.argv.includes('--smoke')
 let database: ReturnType<typeof openDatabase> | null = null
@@ -34,9 +35,16 @@ if (!gotLock) {
     }
   })
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     database = openDatabase()
     const settings = settingsService.load()
+    const cache = registerM7Ipc(database)
+    await cache.prepare()
+    void cache.autoClean()
+    if (!isSmoke) {
+      const timer = setInterval(() => { void cache.autoClean() }, 24 * 60 * 60 * 1000)
+      timer.unref()
+    }
     i18nService.initialize(settings.language)
     nativeTheme.themeSource = settings.theme
     const window = createMainWindow(isSmoke)

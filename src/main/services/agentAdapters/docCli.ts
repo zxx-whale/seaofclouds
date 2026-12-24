@@ -25,7 +25,8 @@ export function docCommand(kind: string, prompt: string, outputFile: string): { 
 export async function runDocCli(options: CliOptions): Promise<CliResult> {
   const { agent, dataDir, signal, log, prompt, cwd } = options
   signal.throwIfAborted()
-  const output = agent.kind === 'codex' ? resolve(dataDir, 'tmp', randomUUID() + '.txt') : ''
+  const cacheDir = typeof options.cacheDir === 'function' ? options.cacheDir() : options.cacheDir ?? resolve(dataDir, 'cache')
+  const output = agent.kind === 'codex' ? resolve(cacheDir, 'sessions', randomUUID() + '.txt') : ''
   const { args, stdin } = docCommand(agent.kind, prompt, output)
   const env = { ...process.env, ELECTRON_RUN_AS_NODE: '1' }
   let created = false

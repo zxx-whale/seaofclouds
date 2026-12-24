@@ -1,19 +1,26 @@
 import { useEffect, useState } from 'react';
-import { Download } from 'lucide-react';
-import { Button, SegmentedControl, Switch, useToast } from '../../components/ui';
+import { useNavigate } from 'react-router-dom';
+import { Download, Upload } from 'lucide-react';
+import { Button, Dialog, SegmentedControl, Switch, useToast } from '../../components/ui';
+import { CacheSettingsRows } from '../../components/cache/CacheSettingsRows';
 import { ModelPricesEditor } from '../../components/settings/ModelPricesEditor';
 import { ShortcutRecorder } from '../../components/settings/ShortcutRecorder';
 import { DEFAULT_SUBMIT_SHORTCUT } from '../../../../shared/shortcuts';
 import { useT } from '../../i18n/I18nProvider';
 import {
   apiErrorDetail,
+  apiErrorMessage,
+  backup,
   exportDiagnostics,
+  getSettings,
   type AppLanguage,
   type FontSize,
   type SettingsPatch,
   type Theme,
 } from '../../lib/ipc';
 import type { MessageKey } from '../../../../shared/i18n';
+import { useDemandStore } from '../../stores/demandStore';
+import { useProviderStore } from '../../stores/providerStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -149,10 +156,16 @@ function NumberSetting({
 
 export function SettingsPage() {
   const { t, locale } = useT();
+  const navigate = useNavigate();
   const snapshot = useSettingsStore((s) => s.snapshot);
   const update = useSettingsStore((s) => s.update);
+  const applySnapshot = useSettingsStore((s) => s.applySnapshot);
+  const loadProviders = useProviderStore((s) => s.load);
+  const refreshDemands = useDemandStore((s) => s.refresh);
   const { toast } = useToast();
   const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
+  const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
+  const [importConfirmOpen, setImportConfirmOpen] = useState(false);
 
   if (!snapshot) return null;
 
@@ -224,6 +237,61 @@ export function SettingsPage() {
       });
     } finally {
       setExportingDiagnostics(false);
+    }
+  };
+
+  const handleExportBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy('export');
+    try {
+      const result = await backup.export();
+      if (!result.path) return;
+      toast({ title: t('settings.backup.exported', { path: result.path }) });
+    } catch (err) {
+      toast({
+        title: apiErrorMessage(t, err),
+        description: apiErrorDetail(err),
+        variant: 'error',
+      });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy('import');
+    try {
+      const result = await backup.import();
+      if (!result.path) {
+        setImportConfirmOpen(false);
+        return;
+      }
+      const summary = Object.entries(result.counts)
+        .filter(([, count]) => count > 0)
+        .map(([table, count]) => `${table}: ${count}`)
+        .join(', ');
+      toast({
+        title: t('settings.backup.imported', { path: result.path }),
+        description: summary
+          ? t('settings.backup.importedSummary', { summary })
+          : undefined,
+      });
+      setImportConfirmOpen(false);
+      try {
+        applySnapshot(await getSettings());
+      } catch {
+        // The main process also broadcasts settings.updated after a successful import.
+      }
+      await Promise.allSettled([loadProviders(), refreshDemands()]);
+    } catch (err) {
+      toast({
+        title: apiErrorMessage(t, err),
+        description: apiErrorDetail(err),
+        variant: 'error',
+      });
+    } finally {
+      setBackupBusy(null);
     }
   };
 
@@ -463,6 +531,87 @@ export function SettingsPage() {
             <ModelPricesEditor />
           </div>
         </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-cache-title">
+        <h2 id="settings-cache-title" className="section-title">
+          {t('settings.sections.cache')}
+        </h2>
+        <div className="settings-rows">
+          <CacheSettingsRows />
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('cache.dir.title')}</span>
+              <span className="settings-hint">{t('cache.dir.desc')}</span>
+            </div>
+            <Button variant="secondary" size="sm" onClick={() => navigate('/cache')}>
+              {t('cache.title')}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-backup-title">
+        <h2 id="settings-backup-title" className="section-title">
+          {t('settings.sections.backup')}
+        </h2>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-hint">{t('settings.backup.desc')}</span>
+            </div>
+            <div className="page-toolbar-actions">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void handleExportBackup()}
+                disabled={backupBusy !== null}
+              >
+                <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+                {backupBusy === 'export'
+                  ? t('common.loading')
+                  : t('settings.backup.export')}
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => setImportConfirmOpen(true)}
+                disabled={backupBusy !== null}
+              >
+                <Upload size={14} strokeWidth={1.5} aria-hidden="true" />
+                {t('settings.backup.import')}
+              </Button>
+            </div>
+          </div>
+        </div>
+        <Dialog
+          open={importConfirmOpen}
+          onOpenChange={(open) => {
+            if (!open && backupBusy === null) setImportConfirmOpen(false);
+          }}
+          title={t('settings.backup.importConfirm.title')}
+          description={t('settings.backup.importConfirm.body')}
+          footer={
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => setImportConfirmOpen(false)}
+                disabled={backupBusy !== null}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => void handleImportBackup()}
+                disabled={backupBusy !== null}
+              >
+                {backupBusy === 'import'
+                  ? t('common.loading')
+                  : t('settings.backup.import')}
+              </Button>
+            </>
+          }
+        />
       </section>
 
       <section className="settings-card" aria-labelledby="settings-diagnostics-title">

@@ -96,6 +96,69 @@ export function providerModelsOf(provider: ProviderDto): string[] {
 export type ResolvedLocale = SettingsSnapshot['resolvedLocale'];
 export type ResolvedTheme = SettingsSnapshot['resolvedTheme'];
 
+// M7a cache / backup DTO shapes mirror M7a 契约 §1.2. Kept locally so the
+// renderer compiles while shared/main/preload changes land in parallel.
+export type CacheCategory = 'logs' | 'sessions' | 'responses' | 'artifacts';
+export interface CacheCategoryDto {
+  key: CacheCategory;
+  bytes: number;
+  files: number;
+}
+export interface CacheStatsDto {
+  dir: string;
+  totalBytes: number;
+  totalFiles: number;
+  categories: CacheCategoryDto[];
+  scannedAt: string;
+}
+export interface CacheCleanResult {
+  freedBytes: number;
+  freedFiles: number;
+}
+export interface CacheDirResult {
+  dir: string;
+  oldDir: string;
+  migratedBytes: number;
+  cleanedOld: boolean;
+}
+export interface CacheSettings {
+  auto: boolean;
+  keepDays: number;
+  maxBytes: number;
+  dir: string;
+}
+export interface CacheSetDirInput {
+  dir: string;
+  migrate: boolean;
+  cleanOld: boolean;
+}
+export interface BackupSummary {
+  path: string | null;
+  counts: Record<string, number>;
+  includesConfig: boolean;
+}
+
+export const CACHE_CATEGORIES: readonly CacheCategory[] = [
+  'logs',
+  'sessions',
+  'responses',
+  'artifacts',
+];
+
+export const DEFAULT_CACHE_SETTINGS: CacheSettings = {
+  auto: false,
+  keepDays: 7,
+  maxBytes: 5368709120,
+  dir: '',
+};
+
+export const BYTES_PER_GB = 1024 * 1024 * 1024;
+
+export function cacheSettingsOf(snapshot: SettingsSnapshot | null | undefined): CacheSettings {
+  const raw = (snapshot as unknown as { cache?: Partial<CacheSettings> } | null | undefined)?.cache;
+  return { ...DEFAULT_CACHE_SETTINGS, ...(raw ?? {}) };
+}
+
 export interface DemandImageDto {
   id: string;
   name: string;
@@ -332,6 +395,22 @@ interface M6Bridge {
   usage?: UsageSection;
 }
 
+interface CacheSection {
+  scan(): Promise<ApiResult<CacheStatsDto>>;
+  clean(categories: CacheCategory[] | 'all'): Promise<ApiResult<CacheCleanResult>>;
+  setDir(input: CacheSetDirInput): Promise<ApiResult<CacheDirResult>>;
+}
+
+interface BackupSection {
+  export(): Promise<ApiResult<BackupSummary>>;
+  import(): Promise<ApiResult<BackupSummary>>;
+}
+
+interface M7Bridge {
+  cache?: CacheSection;
+  backup?: BackupSection;
+}
+
 type Bridge = typeof window.api;
 
 export class ApiError extends Error {
@@ -393,6 +472,10 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'usage.invalidInput': 'errors.usage.invalidInput',
   'usage.invalidPrices': 'errors.usage.invalidPrices',
   'balance.queryFailed': 'errors.balance.queryFailed',
+  'cache.invalidDir': 'errors.cache.invalidDir',
+  'cache.cleanFailed': 'errors.cache.cleanFailed',
+  'backup.invalidFile': 'errors.backup.invalidFile',
+  'backup.importFailed': 'errors.backup.importFailed',
   TIMEOUT: 'errors.TIMEOUT',
   APP_CRASH: 'errors.APP_CRASH',
   EXEC_FAILED: 'errors.EXEC_FAILED',
@@ -871,3 +954,32 @@ export async function getModelPrices(): Promise<ModelPriceDto[]> {
 export async function saveModelPrices(prices: ModelPriceDto[]): Promise<ModelPriceDto[]> {
   return unwrapResult(await getUsageSection().saveModelPrices(prices));
 }
+
+function getM7(): Partial<M7Bridge> {
+  return getApi() as unknown as Partial<M7Bridge>;
+}
+
+function getCacheSection(): CacheSection {
+  const section = getM7().cache;
+  if (!section) throw new Error('window.api.cache is not available');
+  return section;
+}
+
+function getBackupSection(): BackupSection {
+  const section = getM7().backup;
+  if (!section) throw new Error('window.api.backup is not available');
+  return section;
+}
+
+export const cache = {
+  scan: async (): Promise<CacheStatsDto> => unwrapResult(await getCacheSection().scan()),
+  clean: async (categories: CacheCategory[] | 'all'): Promise<CacheCleanResult> =>
+    unwrapResult(await getCacheSection().clean(categories)),
+  setDir: async (input: CacheSetDirInput): Promise<CacheDirResult> =>
+    unwrapResult(await getCacheSection().setDir(input)),
+};
+
+export const backup = {
+  export: async (): Promise<BackupSummary> => unwrapResult(await getBackupSection().export()),
+  import: async (): Promise<BackupSummary> => unwrapResult(await getBackupSection().import()),
+};

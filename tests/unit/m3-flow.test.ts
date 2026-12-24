@@ -153,7 +153,7 @@ describe('M3 假 CLI 与权限审批', () => {
     expect(failed.demand).toMatchObject({ failureCode: 'TIMEOUT', execRetryCount: 1 })
     expect(failed.attempts[0]).toMatchObject({ status: 'FAILED', errorCode: 'TIMEOUT' })
     expect(service.getLogs(failed.attempts[0].id).some(l => l.source === 'cli')).toBe(true)
-    expect(readdirSync(join(dir, 'tmp'))).toHaveLength(0)
+    expect(readdirSync(join(dir, 'cache', 'sessions'))).toHaveLength(0)
     await wait(next.id, 'PLAN_REVIEW')
   }, 20000)
 

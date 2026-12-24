@@ -174,7 +174,8 @@ export class AutomationScheduler {
 
   private async execute(job: ScheduledJobDto, id: string, start: Date) {
     const { signal } = this.controller
-    const logPath = join(this.config.dataDir, 'logs', 'automation', 'jobs', id + '.ndjson')
+    const cacheDir = typeof this.config.cacheDir === 'function' ? this.config.cacheDir() : this.config.cacheDir ?? join(this.config.dataDir, 'cache')
+    const logPath = join(cacheDir, 'logs', 'automation', 'jobs', id + '.ndjson')
     for (let attempt = 1; attempt <= 3; attempt++) {
       let result
       try {

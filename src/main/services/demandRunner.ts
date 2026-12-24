@@ -14,6 +14,7 @@ import { buildPrompt, type DemandPhase, type PromptContext } from './prompts'
 
 export interface RunnerConfig {
   dataDir: string
+  cacheDir?: string | (() => string)
   hook: string
   fake: string
   locale: () => OutputLocale
@@ -33,7 +34,8 @@ export class DemandRunner {
     private context: (d: DemandDto, phase: DemandPhase, plan: PlanDto | null) => Context) {}
 
   log(id: string, attempt = id) {
-    return new AttemptLog(logPath(this.config.dataDir, id, attempt), attempt, this.config.log,
+    const cacheDir = typeof this.config.cacheDir === 'function' ? this.config.cacheDir() : this.config.cacheDir ?? join(this.config.dataDir, 'cache')
+    return new AttemptLog(logPath(cacheDir, id, attempt), attempt, this.config.log,
       () => this.config.runtime().logLevel ?? 'info')
   }
 

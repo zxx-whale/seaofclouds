@@ -154,7 +154,8 @@ export class DemandService {
     // 方案没有 attempts 行，使用需求 ID 作为独立日志 ID，不接受 IPC 传入的文件路径。
     const row = this.db.prepare('SELECT demand_id FROM attempts WHERE id=?').get(id) as { demand_id: string } | undefined
     const demandId = row?.demand_id ?? this.store.demand(id).id
-    return readLogs(logPath(this.config.dataDir, demandId, id), options)
+    const cacheDir = typeof this.config.cacheDir === 'function' ? this.config.cacheDir() : this.config.cacheDir ?? join(this.config.dataDir, 'cache')
+    return readLogs(logPath(cacheDir, demandId, id), options)
   }
 
   create(input: DemandInput) {

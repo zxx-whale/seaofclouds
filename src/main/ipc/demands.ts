@@ -11,6 +11,7 @@ import { DemandService } from '../services/demandService'
 import { DemandError } from '../services/demandMachine'
 import { settingsService } from '../services/settingsService'
 import { i18nService } from '../services/i18nService'
+import { getCacheDir } from '../services/cachePaths'
 import { registerPermissionsIpc } from './permissions'
 
 function broadcast(channel: string, payload: unknown) {
@@ -23,6 +24,7 @@ export function registerDemandsIpc(db: Database.Database) {
   const root = app.getAppPath()
   const service = new DemandService(db, {
     dataDir: getDataDir(),
+    cacheDir: getCacheDir,
     hook: join(app.isPackaged ? process.resourcesPath : join(root, 'resources'), 'hooks', 'permission-bridge.mjs'),
     fake: join(root, 'tests', 'fake-agent', 'fake-agent.mjs'),
     locale: () => i18nService.getLocale(), runtime: () => settingsService.getRuntime(),

@@ -2,6 +2,7 @@ import {
   Bot,
   ClipboardList,
   Clock,
+  Database,
   FolderOpen,
   Settings,
 } from 'lucide-react';
@@ -38,6 +39,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/projects', labelKey: 'nav.projects', icon: FolderOpen },
       { to: '/agents', labelKey: 'nav.agents', icon: Bot },
+      { to: '/cache', labelKey: 'nav.cache', icon: Database },
     ],
   },
 ];

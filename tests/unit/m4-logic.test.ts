@@ -145,6 +145,7 @@ it('旧配置补默认值，部分更新保留同组设置，并广播、同步�
   expect(settingsService.snapshot()).toEqual({
     balance: { warnThreshold: 20 },
     shortcuts: { submitDemand: 'Ctrl+Enter' },
+    cache: { auto: false, keepDays: 7, maxBytes: 5368709120, dir: '' },
     settings: { language: 'zh-CN', theme: 'light', fontSize: 'large' },
     resolvedLocale: 'zh-CN', resolvedTheme: 'light', appVersion: '1.2.3', onboardingDone: false,
     runtime: { agentConcurrency: 3, closeToTray: true, autoStart: false, logLevel: 'info' },

@@ -9,3 +9,5 @@ dist/
 .pnpm-store/
 .pnpm-home/
 .smoke-data/
+
+.data/

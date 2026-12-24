@@ -39,12 +39,19 @@ const shortcuts = z.object({
     .default(DEFAULT_SUBMIT_SHORTCUT),
 })
 const price = z.number().finite().min(0).max(1e6)
+export const cacheSettingsSchema = z.object({
+  auto: z.boolean().default(false),
+  keepDays: z.number().int().min(1).max(3650).default(7),
+  maxBytes: z.number().int().min(1048576).max(1e13).default(5368709120),
+  dir: z.string().trim().max(1000).refine(value => value === '' || /^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(value)).default(''),
+})
 export const modelPricesSchema = z.array(z.object({
   model: z.string().trim().min(1).max(120),
   input: price, output: price, cached: price.default(0),
 })).max(200).refine(rows => new Set(rows.map(row => row.model.toLowerCase())).size === rows.length)
 
 export const appConfigSchema = z.object({
+  cache: cacheSettingsSchema.default({}),
   balance: balance.default({ warnThreshold: 20 }),
   shortcuts: shortcuts.default({ submitDemand: DEFAULT_SUBMIT_SHORTCUT }),
   schemaVersion: z.literal(1),
@@ -74,6 +81,7 @@ export const logOptionsSchema = z.object({
 }).optional()
 
 export const settingsPatchSchema = appSettingsSchema.partial().extend({
+  cache: cacheSettingsSchema.partial().optional(),
   balance: balance.partial().optional(),
   shortcuts: shortcuts.partial().optional(),
   notifications: notifications.partial().optional(),

@@ -54,8 +54,11 @@ export class SettingsService {
     return { ...runtime, concurrency: runtime.agentConcurrency, timeouts }
   }
 
+  getCacheSettings() { return this.config.cache }
+  getConfig() { return structuredClone(this.config) }
+
   update(patch: SettingsPatch): AppSettings {
-    const { notifications, runtime, timeouts, balance, shortcuts, onboardingDone, ...appearance } = settingsPatchSchema.parse(patch)
+    const { notifications, runtime, timeouts, balance, shortcuts, cache, onboardingDone, ...appearance } = settingsPatchSchema.parse(patch)
     const old = this.config
     const next = appConfigSchema.parse({
       schemaVersion: old.schemaVersion,
@@ -65,6 +68,7 @@ export class SettingsService {
       timeouts: { ...old.timeouts, ...timeouts },
       balance: { ...old.balance, ...balance },
       shortcuts: { ...old.shortcuts, ...shortcuts },
+      cache: { ...old.cache, ...cache },
       onboardingDone: onboardingDone ?? old.onboardingDone,
     })
     this.save(next)
@@ -79,8 +83,8 @@ export class SettingsService {
     const resolvedTheme = settings.theme === 'system'
       ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
       : settings.theme
-    const { notifications, runtime, timeouts, balance, shortcuts, onboardingDone } = this.config
-    return { settings, resolvedLocale, resolvedTheme, notifications, runtime, timeouts, balance, shortcuts, onboardingDone, appVersion: app.getVersion() }
+    const { notifications, runtime, timeouts, balance, shortcuts, cache, onboardingDone } = this.config
+    return { settings, resolvedLocale, resolvedTheme, notifications, runtime, timeouts, balance, shortcuts, cache, onboardingDone, appVersion: app.getVersion() }
   }
 }
 

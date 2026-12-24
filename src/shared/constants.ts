@@ -77,3 +77,8 @@ export const M6_CHANNELS = {
   modelPricesGet: 'usage:modelPrices:get',
   modelPricesSave: 'usage:modelPrices:save',
 } as const
+
+export const M7_CHANNELS = {
+  cacheScan: 'cache:scan', cacheClean: 'cache:clean', cacheSetDir: 'cache:setDir',
+  backupExport: 'backup:export', backupImport: 'backup:import',
+} as const

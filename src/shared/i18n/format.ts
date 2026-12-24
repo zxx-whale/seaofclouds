@@ -94,3 +94,35 @@ export function formatDuration(locale: Locale, ms: number): string {
   if (seconds > 0 || parts.length === 0) parts.push(zh ? `${seconds} 秒` : `${seconds}s`);
   return parts.join(' ');
 }
+
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB'] as const;
+
+/**
+ * Formats a byte count with 1024-based units (B/KB/MB/GB). Values below 10 use
+ * one decimal digit; larger values are rounded to integers. Units are identical
+ * in zh-CN and en-US.
+ */
+export function formatBytes(locale: Locale, bytes: number): string {
+  const safe = Number.isFinite(bytes) && bytes > 0 ? Math.floor(bytes) : 0;
+  if (safe < 1024) return `${formatNumber(locale, safe)} B`;
+
+  let value = safe;
+  let index = 0;
+  while (value >= 1024 && index < BYTE_UNITS.length - 1) {
+    value /= 1024;
+    index += 1;
+  }
+
+  if (value < 10) {
+    return `${value.toFixed(1)} ${BYTE_UNITS[index]}`;
+  }
+
+  let rounded = Math.round(value);
+  if (rounded >= 1024 && index < BYTE_UNITS.length - 1) {
+    value = rounded / 1024;
+    index += 1;
+    if (value < 10) return `${value.toFixed(1)} ${BYTE_UNITS[index]}`;
+    rounded = Math.round(value);
+  }
+  return `${formatNumber(locale, rounded)} ${BYTE_UNITS[index]}`;
+}

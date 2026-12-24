@@ -2,11 +2,21 @@ import type {
   ScheduledJobDto, ScheduledJobInput, JobRunDto, MissedInfo, FlowTemplateDto, FlowTemplateInput,
   FlowRunDto, FlowRunInput, AutomationStatus, AutomationEvent,
   UsageSummaryDto, BalanceQueryResult, ModelPriceDto,
+  CacheStatsDto, CacheCleanResult, CacheDirResult, CacheCategory, BackupSummary,
 } from '../shared/types'
 import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 
 import type { DemandAttachmentData, DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 export interface SeaOfCloudsApi {
+  cache: {
+    scan(): Promise<ApiResult<CacheStatsDto>>
+    clean(categories: CacheCategory[] | 'all'): Promise<ApiResult<CacheCleanResult>>
+    setDir(input: { dir: string; migrate: boolean; cleanOld: boolean }): Promise<ApiResult<CacheDirResult>>
+  }
+  backup: {
+    export(): Promise<ApiResult<BackupSummary>>
+    import(): Promise<ApiResult<BackupSummary>>
+  }
   usage: {
     summary(days: number): Promise<ApiResult<UsageSummaryDto>>
     balanceQuery(): Promise<ApiResult<BalanceQueryResult>>

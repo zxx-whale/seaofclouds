@@ -114,7 +114,8 @@ export class FlowService {
             .map(s => ({ title: s.title, output: s.outputText.slice(0, 2000) })),
           attempt: step.attempt,
         })
-        const logPath = join(this.config.dataDir, 'logs', 'automation', 'flows', id, step.id + '.ndjson')
+        const cacheDir = typeof this.config.cacheDir === 'function' ? this.config.cacheDir() : this.config.cacheDir ?? join(this.config.dataDir, 'cache')
+        const logPath = join(cacheDir, 'logs', 'automation', 'flows', id, step.id + '.ndjson')
         result = await runDocument(this.config, { ...docContext(this.store.db, run), prompt, logPath, signal })
         if (signal.aborted) return
         step.outputText = result.text.slice(0, 50000)

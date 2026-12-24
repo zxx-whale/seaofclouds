@@ -17,8 +17,16 @@ export interface RuntimeSettings { agentConcurrency: number; closeToTray: boolea
 export interface TimeoutSettings { planMs: number; executeMs: number; verifyMs: number; permissionConfirmMs: number }
 export interface BalanceSettings { warnThreshold: number } // 0 关闭提醒
 export interface ShortcutSettings { submitDemand: string }
+export type CacheCategory = 'logs' | 'sessions' | 'responses' | 'artifacts'
+export interface CacheCategoryDto { key: CacheCategory; bytes: number; files: number }
+export interface CacheStatsDto { dir: string; totalBytes: number; totalFiles: number; categories: CacheCategoryDto[]; scannedAt: string }
+export interface CacheCleanResult { freedBytes: number; freedFiles: number }
+export interface CacheDirResult { dir: string; oldDir: string; migratedBytes: number; cleanedOld: boolean }
+export interface CacheSettings { auto: boolean; keepDays: number; maxBytes: number; dir: string }
+export interface BackupSummary { path: string | null; counts: Record<string, number>; includesConfig: boolean }
 
 export interface SettingsPatch extends Partial<AppSettings> {
+  cache?: Partial<CacheSettings>
   balance?: Partial<BalanceSettings>
   shortcuts?: Partial<ShortcutSettings>
   notifications?: Partial<NotificationSettings>
@@ -28,6 +36,7 @@ export interface SettingsPatch extends Partial<AppSettings> {
 }
 
 export interface SettingsSnapshot {
+  cache: CacheSettings
   balance: BalanceSettings
   shortcuts: ShortcutSettings
   settings: AppSettings
@@ -41,6 +50,7 @@ export interface SettingsSnapshot {
 }
 
 export interface AppConfig {
+  cache?: Partial<CacheSettings>
   balance?: Partial<BalanceSettings>
   shortcuts?: Partial<ShortcutSettings>
   schemaVersion: 1
@@ -93,6 +103,7 @@ export type AppErrorCode =
   | 'provider.testFailed'
   | 'provider.fetchModelsFailed'
   | 'secret.unavailable'
+  | 'cache.invalidDir' | 'cache.cleanFailed' | 'backup.invalidFile' | 'backup.importFailed'
   | 'unknown'
 
 export interface AppError {

@@ -37,7 +37,7 @@ export function cliArgs(phase: Phase, settings?: string) {
 }
 
 export type CliOptions = {
-  agent: AgentDto; phase: Phase; cwd: string; dataDir: string; hook: string; fake: string
+  agent: AgentDto; phase: Phase; cwd: string; dataDir: string; cacheDir?: string | (() => string); hook: string; fake: string
   prompt: string; signal: AbortSignal; log: AttemptLog; bridge?: Record<string, string>
 }
 
@@ -109,7 +109,8 @@ export async function runCli(options: CliOptions): Promise<CliResult> {
   let settings: string | undefined
   if (phase === 'execute') {
     if (!existsSync(hook) || !bridge) throw new DemandError('demand.permissionUnsupported')
-    const dir = join(options.dataDir, 'tmp')
+    const cacheDir = typeof options.cacheDir === 'function' ? options.cacheDir() : options.cacheDir ?? join(options.dataDir, 'cache')
+    const dir = join(cacheDir, 'sessions')
     mkdirSync(dir, { recursive: true })
     settings = join(dir, 'hook-' + randomUUID() + '.json')
     env.SOF_PERMISSION_HOOK = hook

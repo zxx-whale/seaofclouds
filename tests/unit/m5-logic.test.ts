@@ -165,7 +165,7 @@ it('真实 fake-agent doc 只读、无 hook，产出和日志保留创建语言'
   expect(result).toMatchObject({ status: 'SUCCESS', trigger: 'SCHEDULE', durationMs: 0 })
   expect(basename(result.outputPath!)).toMatch(/^周报-一-\d{8}-\d{6}\.md$/)
   expect(readFileSync(result.outputPath!, 'utf8')).toContain('[OUTPUT_LOCALE=zh-CN]')
-  expect(existsSync(join(dir, 'logs', 'automation', 'jobs', result.id + '.ndjson'))).toBe(true)
+  expect(existsSync(join(dir, 'cache', 'logs', 'automation', 'jobs', result.id + '.ndjson'))).toBe(true)
   expect(s.listJobs()[0].nextRunAt).toBe(new Date(+clock.time + 60000).toISOString())
 })
 
@@ -209,7 +209,7 @@ it('真实 DOC_FAIL 连续三次失败，仅保留一条运行和三次退出记
   const runs = s.getJobRuns(id)
   expect(runs).toHaveLength(1)
   expect(runs[0]).toMatchObject({ status: 'FAILED', errorCode: 'automation.cliFailed', errorDetail: 'CLI_EXIT_7' })
-  const log = readFileSync(join(dir, 'logs', 'automation', 'jobs', runs[0].id + '.ndjson'), 'utf8')
+  const log = readFileSync(join(dir, 'cache', 'logs', 'automation', 'jobs', runs[0].id + '.ndjson'), 'utf8')
   expect(log.match(/CLI_EXIT_7/g)).toHaveLength(3)
 })
 
@@ -347,7 +347,7 @@ it('真实 fake-agent 首次失败，确认过的步骤续跑 attempt+1，不重
   expect(result.steps[1].attempt).toBe(2)
   expect(result.steps[1].outputText).toContain('attempt=2')
   expect(config.notify).toHaveBeenCalledTimes(1)
-  expect(existsSync(join(dir, 'logs', 'automation', 'flows', id, result.steps[1].id + '.ndjson'))).toBe(true)
+  expect(existsSync(join(dir, 'cache', 'logs', 'automation', 'flows', id, result.steps[1].id + '.ndjson'))).toBe(true)
 })
 
 it('退出中断后重启恢复失败步骤，后续仍为 PENDING，可续跑', async () => {

@@ -180,9 +180,9 @@ it('Codex 替身只从 stdin 读取，忽略 stdout 并回收 UUID 文件', asyn
   ].join('\n'))
   const [file, input] = JSON.parse((await run()).text)
   expect(input).toBe(prompt)
-  expect(dirname(file)).toBe(join(dir, 'tmp'))
+  expect(dirname(file)).toBe(join(dir, 'cache', 'sessions'))
   expect(file).toMatch(/[a-f0-9-]{36}\.txt$/)
-  expect(readdirSync(join(dir, 'tmp'))).toEqual([])
+  expect(readdirSync(join(dir, 'cache', 'sessions'))).toEqual([])
 })
 
 it('custom 替身通过 stdin 接收提示词，正文及日志脱敏', async () => {
@@ -202,7 +202,7 @@ it('非零退出取 stderr 末行，脱敏限长，失败也清理临时文件',
   const detail = 'error token=**** '.padEnd(200, 'x')
   await expect(run()).rejects.toMatchObject({ code: 'automation.cliFailed', detail })
   expect(JSON.parse(readFileSync(logPath, 'utf8')).text).toBe(detail)
-  expect(readdirSync(join(dir, 'tmp'))).toEqual([])
+  expect(readdirSync(join(dir, 'cache', 'sessions'))).toEqual([])
 })
 
 it('无正文即使退出码为零也失败', async () => {
@@ -223,7 +223,7 @@ it('定时任务用 dsh 替身重试三次，逐次记录脱敏后的最后一�
     await vi.waitFor(() => expect(scheduler.getActiveJobIds()).toEqual([]), { timeout: 5000 })
     const [run] = scheduler.getJobRuns(job.id)
     expect(run).toMatchObject({ status: 'FAILED', errorDetail: 'dsh: ERROR: attempt=3 token=****', outputPath: null })
-    const log = readFileSync(join(dir, 'logs', 'automation', 'jobs', run.id + '.ndjson'), 'utf8')
+    const log = readFileSync(join(dir, 'cache', 'logs', 'automation', 'jobs', run.id + '.ndjson'), 'utf8')
     expect(log.trim().split('\n').map(line => JSON.parse(line).text)).toEqual(
       [1, 2, 3].map(attempt => 'dsh: ERROR: attempt=' + attempt + ' token=****'))
   } finally { await scheduler.stop() }
@@ -246,5 +246,5 @@ it('一次性执行器复用文档超时并回收 Codex 文件', async () => {
   const { run, dir, config } = localCli('codex', 'setInterval(() => {}, 1000)')
   config.runtime = () => ({ timeouts: { verifyMs: 100 } })
   await expect(run()).rejects.toMatchObject({ code: 'automation.cliFailed', detail: 'TIMEOUT' })
-  expect(readdirSync(join(dir, 'tmp'))).toEqual([])
+  expect(readdirSync(join(dir, 'cache', 'sessions'))).toEqual([])
 }, 10000)

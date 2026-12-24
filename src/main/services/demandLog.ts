@@ -1,5 +1,6 @@
 import { appendFileSync, existsSync, mkdirSync, openSync, closeSync, fstatSync, readSync } from 'node:fs'
 import { dirname, join } from 'node:path'
+import { getCacheDir } from './cachePaths'
 import type { DemandLog, LogLevel, LogLine, LogOptions } from '../../shared/types'
 
 const levels = { debug: 0, info: 1, warn: 2, error: 3 }
@@ -26,7 +27,7 @@ export function redact(text: string, token?: string) {
 }
 
 export function logPath(dir: string, demandId: string, attemptId: string) {
-  return join(dir, 'logs', 'demands', demandId, attemptId + '.ndjson')
+  return join(dir === '' ? getCacheDir() : dir, 'logs', 'demands', demandId, attemptId + '.ndjson')
 }
 
 /** 从尾部按块读取，避免加载整份长日志。 */
