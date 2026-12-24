@@ -5,6 +5,7 @@ import { registerAppIpc } from './ipc/app'
 import { registerProjectsIpc } from './ipc/projects'
 import { registerAgentsIpc } from './ipc/agents'
 import { registerProvidersIpc } from './ipc/providers'
+import { registerUsageIpc } from './ipc/usage'
 import { registerDemandsIpc } from './ipc/demands'
 import { registerAutomationIpc } from './ipc/automation'
 import { AgentRegistry } from './services/agentRegistry'
@@ -58,6 +59,7 @@ if (!gotLock) {
     registerProjectsIpc(database)
     registerAgentsIpc(database)
     registerProvidersIpc(database)
+    registerUsageIpc(database)
     demands = registerDemandsIpc(database)
     window.webContents.on('did-finish-load', () => demands?.broker.replay())
     demands.recover()

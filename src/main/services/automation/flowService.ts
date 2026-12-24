@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import type { FlowRunDto, FlowRunInput, FlowStepRunDto, FlowTemplateInput } from '../../../shared/types'
 import { flowRunInputSchema, flowTemplateInputSchema } from '../../../shared/schemas'
 import { buildDocPrompt } from '../prompts'
+import type { CliResult } from '../agentAdapters/demandCli'
 import { AutomationError, checkOutputDir, docContext, failure, runDocument, writeDocument, type AutomationConfig } from './docRunner'
 import { AutomationStore } from './store'
 
@@ -56,8 +57,8 @@ export class FlowService {
     return run
   }
 
-  private save(run: FlowRunDto, ...steps: FlowStepRunDto[]) {
-    this.store.saveFlow(run, steps)
+  private save(run: FlowRunDto, steps: FlowStepRunDto[], usage?: CliResult['usage']) {
+    this.store.saveFlow(run, steps, usage)
     this.config.emit({ scope: 'flows', runId: run.id })
   }
 
@@ -84,7 +85,7 @@ export class FlowService {
       // 进程也可能在创建运行后、首步启动前退出，当前步骤仍需可续跑。
       finish(step, now, error)
       finish(run, now, error)
-      this.save(run, step)
+      this.save(run, [step])
     }
   }
 
@@ -98,13 +99,14 @@ export class FlowService {
       run.currentStepIndex = step.stepIndex
       if (step.needConfirm && !step.confirmed) {
         run.status = step.status = 'WAITING_CONFIRM'
-        this.save(run, step)
+        this.save(run, [step])
         this.config.notify(run.templateName)
         return
       }
       step.status = 'RUNNING'
       step.startedAt = this.now().toISOString()
-      this.save(run, step)
+      this.save(run, [step])
+      let result
       try {
         const prompt = buildDocPrompt(run.outputLocale, {
           requirement, title: run.templateName, stepTitle: step.title, instruction: step.instruction,
@@ -113,7 +115,7 @@ export class FlowService {
           attempt: step.attempt,
         })
         const logPath = join(this.config.dataDir, 'logs', 'automation', 'flows', id, step.id + '.ndjson')
-        const result = await runDocument(this.config, { ...docContext(this.store.db, run), prompt, logPath, signal })
+        result = await runDocument(this.config, { ...docContext(this.store.db, run), prompt, logPath, signal })
         if (signal.aborted) return
         step.outputText = result.text.slice(0, 50000)
         // 最后一步与合并文档一起完成，写入失败时仍可从该步续跑。
@@ -133,10 +135,10 @@ export class FlowService {
         const now = this.now()
         finish(step, now, reason)
         finish(run, now, reason)
-        this.save(run, step)
+        this.save(run, [step])
         return
       }
-      this.save(run, step)
+      this.save(run, [step], result.usage)
     }
   }
 
@@ -157,7 +159,7 @@ export class FlowService {
       finish(run, now)
       const rest = run.steps.slice(step.stepIndex + 1).filter(s => s.status === 'PENDING')
       for (const s of rest) s.status = 'SKIPPED'
-      this.save(run, step, ...rest)
+      this.save(run, [step, ...rest])
     }
     return run
   }

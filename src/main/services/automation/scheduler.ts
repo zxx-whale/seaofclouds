@@ -176,20 +176,24 @@ export class AutomationScheduler {
     const { signal } = this.controller
     const logPath = join(this.config.dataDir, 'logs', 'automation', 'jobs', id + '.ndjson')
     for (let attempt = 1; attempt <= 3; attempt++) {
-      let path: string | null
+      let result
       try {
         const prompt = buildDocPrompt(job.outputLocale, { requirement: job.requirement, title: job.name, attempt })
-        const result = await runDocument(this.config, {
+        result = await runDocument(this.config, {
           ...docContext(this.store.db, job), prompt, outputDir: job.outputDir, fileName: job.name, logPath, signal,
         })
-        path = result.outputPath
       } catch (error) {
         if (signal.aborted) return
         if (attempt < 3) continue
         this.store.finishJob(id, start, this.now(), null, failure(error))
         return
       }
-      if (!signal.aborted) this.store.finishJob(id, start, this.now(), path)
+      if (signal.aborted) return
+      // 状态和用量一起提交，落库异常不能触发 CLI 重试。
+      this.store.db.transaction(() => {
+        this.store.finishJob(id, start, this.now(), result.outputPath)
+        if (result.usage) this.store.addUsage(job.agentId, result.usage)
+      })()
       return
     }
   }

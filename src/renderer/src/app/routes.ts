@@ -11,6 +11,8 @@ export const ROUTE_META: readonly RouteMeta[] = [
   { path: '/projects', titleKey: 'nav.projects' },
   { path: '/agents', titleKey: 'nav.agents' },
   { path: '/cache', titleKey: 'placeholder.cache.title' },
+  { path: '/usage', titleKey: 'nav.usage' },
+  { path: '/balance', titleKey: 'nav.balance' },
   { path: '/settings', titleKey: 'nav.settings' },
 ];
 

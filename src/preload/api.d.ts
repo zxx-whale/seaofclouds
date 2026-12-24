@@ -1,11 +1,18 @@
 import type {
   ScheduledJobDto, ScheduledJobInput, JobRunDto, MissedInfo, FlowTemplateDto, FlowTemplateInput,
   FlowRunDto, FlowRunInput, AutomationStatus, AutomationEvent,
+  UsageSummaryDto, BalanceQueryResult, ModelPriceDto,
 } from '../shared/types'
 import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 
 import type { DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 export interface SeaOfCloudsApi {
+  usage: {
+    summary(days: number): Promise<ApiResult<UsageSummaryDto>>
+    balanceQuery(): Promise<ApiResult<BalanceQueryResult>>
+    getModelPrices(): Promise<ApiResult<ModelPriceDto[]>>
+    saveModelPrices(prices: ModelPriceDto[]): Promise<ApiResult<ModelPriceDto[]>>
+  }
   automation: {
     listJobs(): Promise<ApiResult<ScheduledJobDto[]>>
     saveJob(input: ScheduledJobInput): Promise<ApiResult<ScheduledJobDto>>

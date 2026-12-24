@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { M6_CHANNELS } from '../shared/constants'
 import { M5_CHANNELS as automation, M5_EVENT } from '../shared/constants'
 import { M3_CHANNELS as channels, M3_EVENTS } from '../shared/constants'
 import { M2_IPC_CHANNELS, SETTINGS_GET_CHANNEL, SETTINGS_UPDATED_EVENT, SETTINGS_UPDATE_CHANNEL } from '../shared/constants'
@@ -12,6 +13,12 @@ function subscribe<T>(channel: string, callback: (payload: T) => void) {
 }
 
 const api: SeaOfCloudsApi = {
+  usage: {
+    summary: days => ipcRenderer.invoke(M6_CHANNELS.usageSummary, days),
+    balanceQuery: () => ipcRenderer.invoke(M6_CHANNELS.balanceQuery),
+    getModelPrices: () => ipcRenderer.invoke(M6_CHANNELS.modelPricesGet),
+    saveModelPrices: prices => ipcRenderer.invoke(M6_CHANNELS.modelPricesSave, prices),
+  },
   automation: {
     listJobs: () => ipcRenderer.invoke(automation.jobsList),
     saveJob: input => ipcRenderer.invoke(automation.jobSave, input),

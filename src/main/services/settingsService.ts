@@ -55,7 +55,7 @@ export class SettingsService {
   }
 
   update(patch: SettingsPatch): AppSettings {
-    const { notifications, runtime, timeouts, onboardingDone, ...appearance } = settingsPatchSchema.parse(patch)
+    const { notifications, runtime, timeouts, balance, onboardingDone, ...appearance } = settingsPatchSchema.parse(patch)
     const old = this.config
     const next = appConfigSchema.parse({
       schemaVersion: old.schemaVersion,
@@ -63,6 +63,7 @@ export class SettingsService {
       notifications: { ...old.notifications, ...notifications },
       runtime: { ...old.runtime, ...runtime },
       timeouts: { ...old.timeouts, ...timeouts },
+      balance: { ...old.balance, ...balance },
       onboardingDone: onboardingDone ?? old.onboardingDone,
     })
     this.save(next)
@@ -77,8 +78,8 @@ export class SettingsService {
     const resolvedTheme = settings.theme === 'system'
       ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
       : settings.theme
-    const { notifications, runtime, timeouts, onboardingDone } = this.config
-    return { settings, resolvedLocale, resolvedTheme, notifications, runtime, timeouts, onboardingDone, appVersion: app.getVersion() }
+    const { notifications, runtime, timeouts, balance, onboardingDone } = this.config
+    return { settings, resolvedLocale, resolvedTheme, notifications, runtime, timeouts, balance, onboardingDone, appVersion: app.getVersion() }
   }
 }
 

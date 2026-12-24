@@ -69,3 +69,10 @@ export const M5_CHANNELS = {
   status: 'automation:status', pauseAll: 'automation:pauseAll',
 } as const
 export const M5_EVENT = 'automation.updated' as const
+
+export const M6_CHANNELS = {
+  usageSummary: 'usage:summary',
+  balanceQuery: 'balance:query',
+  modelPricesGet: 'usage:modelPrices:get',
+  modelPricesSave: 'usage:modelPrices:save',
+} as const

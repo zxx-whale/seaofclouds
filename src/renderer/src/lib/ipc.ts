@@ -11,6 +11,11 @@ import type {
   AppError,
   AutomationEvent,
   AutomationStatus,
+  BalanceItemDto,
+  BalanceQueryResult,
+  ModelPriceDto,
+  UsageRangeDays,
+  UsageSummaryDto,
   FlowRunDto,
   FlowRunInput,
   FlowRunStatus,
@@ -47,6 +52,11 @@ export type {
   AppError,
   AutomationEvent,
   AutomationStatus,
+  BalanceItemDto,
+  BalanceQueryResult,
+  ModelPriceDto,
+  UsageRangeDays,
+  UsageSummaryDto,
   FlowRunDto,
   FlowRunInput,
   FlowRunStatus,
@@ -288,6 +298,17 @@ interface M5Bridge {
   onAutomationUpdated?: (cb: (event: AutomationEvent) => void) => () => void;
 }
 
+interface UsageSection {
+  summary(days: number): Promise<ApiResult<UsageSummaryDto>>;
+  balanceQuery(): Promise<ApiResult<BalanceQueryResult>>;
+  getModelPrices(): Promise<ApiResult<ModelPriceDto[]>>;
+  saveModelPrices(prices: ModelPriceDto[]): Promise<ApiResult<ModelPriceDto[]>>;
+}
+
+interface M6Bridge {
+  usage?: UsageSection;
+}
+
 type Bridge = typeof window.api;
 
 export class ApiError extends Error {
@@ -344,6 +365,9 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'automation.cliFailed': 'errors.automation.cliFailed',
   'automation.appCrash': 'errors.automation.appCrash',
   'automation.skipped': 'errors.automation.skipped',
+  'usage.invalidInput': 'errors.usage.invalidInput',
+  'usage.invalidPrices': 'errors.usage.invalidPrices',
+  'balance.queryFailed': 'errors.balance.queryFailed',
   TIMEOUT: 'errors.TIMEOUT',
   APP_CRASH: 'errors.APP_CRASH',
   EXEC_FAILED: 'errors.EXEC_FAILED',
@@ -777,4 +801,30 @@ export async function getAutomationStatus(): Promise<AutomationStatus> {
 
 export async function pauseAllAutomation(paused: boolean): Promise<AutomationStatus> {
   return unwrapResult(await getAutomationSection().pauseAll(paused));
+}
+
+function getM6(): Partial<M6Bridge> {
+  return getApi() as unknown as Partial<M6Bridge>;
+}
+
+function getUsageSection(): UsageSection {
+  const section = getM6().usage;
+  if (!section) throw new Error('window.api.usage is not available');
+  return section;
+}
+
+export async function getUsageSummary(days: number): Promise<UsageSummaryDto> {
+  return unwrapResult(await getUsageSection().summary(days));
+}
+
+export async function queryBalance(): Promise<BalanceQueryResult> {
+  return unwrapResult(await getUsageSection().balanceQuery());
+}
+
+export async function getModelPrices(): Promise<ModelPriceDto[]> {
+  return unwrapResult(await getUsageSection().getModelPrices());
+}
+
+export async function saveModelPrices(prices: ModelPriceDto[]): Promise<ModelPriceDto[]> {
+  return unwrapResult(await getUsageSection().saveModelPrices(prices));
 }

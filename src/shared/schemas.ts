@@ -31,7 +31,15 @@ const timeouts = z.object({
   permissionConfirmMs: z.number().int().positive().max(300000).default(300000),
 })
 
+const balance = z.object({ warnThreshold: z.number().min(0).max(1e9) })
+const price = z.number().finite().min(0).max(1e6)
+export const modelPricesSchema = z.array(z.object({
+  model: z.string().trim().min(1).max(120),
+  input: price, output: price, cached: price.default(0),
+})).max(200).refine(rows => new Set(rows.map(row => row.model.toLowerCase())).size === rows.length)
+
 export const appConfigSchema = z.object({
+  balance: balance.default({ warnThreshold: 20 }),
   schemaVersion: z.literal(1),
   appearance: appSettingsSchema,
   notifications: notifications.default({}),
@@ -54,6 +62,7 @@ export const logOptionsSchema = z.object({
 }).optional()
 
 export const settingsPatchSchema = appSettingsSchema.partial().extend({
+  balance: balance.partial().optional(),
   notifications: notifications.partial().optional(),
   runtime: runtime.partial().optional(),
   timeouts: timeouts.partial().optional(),

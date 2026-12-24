@@ -7,6 +7,7 @@ import { DemandError, transition, type DemandEvent } from './demandMachine'
 import type { parsePlan } from './planParser'
 import type { parseReport } from './reportParser'
 import type { CliResult } from './agentAdapters/demandCli'
+import { insertUsage } from './usageService'
 
 const columns = `id,project_id projectId,project_name projectName,project_path projectPath,
   agent_id agentId,agent_name agentName,title,requirement,difficulty,estimated_tokens estimatedTokens,status,stage,plan_reject_count planRejectCount,
@@ -93,11 +94,10 @@ export class DemandStore {
   }
 
   usage(demandId: string, agentId: string, id: string | null, usage: CliResult['usage']) {
-    if (!usage) return
+    insertUsage(this.db, agentId, usage, demandId, id)
+    if (!usage || !id) return
     const { input, output, cached, model } = usage
-    this.db.prepare(`INSERT INTO usage_records(id,demand_id,attempt_id,agent_id,model,input_tokens,output_tokens,cached_tokens,recorded_at)
-      VALUES(?,?,?,?,?,?,?,?,?)`).run(randomUUID(), demandId, id, agentId, model, input, output, cached, new Date().toISOString())
-    if (id) this.db.prepare(`UPDATE attempts SET token_input=COALESCE(token_input,0)+?,token_output=COALESCE(token_output,0)+?,
+    this.db.prepare(`UPDATE attempts SET token_input=COALESCE(token_input,0)+?,token_output=COALESCE(token_output,0)+?,
       token_cached=COALESCE(token_cached,0)+?,model=? WHERE id=?`).run(input, output, cached, model, id)
   }
 

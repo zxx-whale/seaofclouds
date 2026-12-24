@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { BalanceAlert } from '../components/balance/BalanceAlert';
 import { MissedRunsPrompt } from '../components/automation/MissedRunsPrompt';
 import { PermissionDialog } from '../components/demand/PermissionDialog';
 import { ToastProvider } from '../components/ui';
@@ -53,6 +54,7 @@ export function App() {
         )}
         <PermissionDialog />
         <MissedRunsPrompt />
+        <BalanceAlert />
       </ToastProvider>
     </I18nProvider>
   );

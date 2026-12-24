@@ -15,8 +15,10 @@ export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
 export interface NotificationSettings { onSuccess: boolean; onFailure: boolean; onAwaitingAcceptance: boolean }
 export interface RuntimeSettings { agentConcurrency: number; closeToTray: boolean; autoStart: boolean; logLevel: LogLevel }
 export interface TimeoutSettings { planMs: number; executeMs: number; verifyMs: number; permissionConfirmMs: number }
+export interface BalanceSettings { warnThreshold: number } // 0 关闭提醒
 
 export interface SettingsPatch extends Partial<AppSettings> {
+  balance?: Partial<BalanceSettings>
   notifications?: Partial<NotificationSettings>
   runtime?: Partial<RuntimeSettings>
   timeouts?: Partial<TimeoutSettings>
@@ -24,6 +26,7 @@ export interface SettingsPatch extends Partial<AppSettings> {
 }
 
 export interface SettingsSnapshot {
+  balance: BalanceSettings
   settings: AppSettings
   resolvedLocale: 'zh-CN' | 'en-US'
   resolvedTheme: 'light' | 'dark'
@@ -35,6 +38,7 @@ export interface SettingsSnapshot {
 }
 
 export interface AppConfig {
+  balance?: Partial<BalanceSettings>
   schemaVersion: 1
   appearance: AppSettings
   notifications?: Partial<NotificationSettings>
@@ -55,6 +59,7 @@ export interface ProviderPreset {
 }
 
 export type AppErrorCode =
+  | 'usage.invalidInput' | 'usage.invalidPrices' | 'balance.queryFailed'
   | 'automation.invalidInput'
   | 'automation.invalidRule'
   | 'automation.notFound'
@@ -365,3 +370,27 @@ export interface FlowRunDto {
 export interface FlowRunInput { templateId: string; instruction: string; outputDir: string }
 export interface AutomationStatus { pausedAll: boolean; activeJobIds: string[] }
 export interface AutomationEvent { scope: 'jobs' | 'jobRuns' | 'templates' | 'flows' | 'missed' | 'status'; jobId?: string; runId?: string }
+
+export type UsageRangeDays = 1 | 3 | 7 | 30
+export interface UsagePointDto { date: string; input: number; output: number; cached: number; total: number }
+export interface UsageSeriesDto {
+  model: string; points: UsagePointDto[]
+  input: number; output: number; cached: number; total: number
+  cost: number | null
+}
+export interface UsageSummaryDto {
+  days: UsageRangeDays; from: string; to: string; dates: string[]
+  series: UsageSeriesDto[]
+  input: number; output: number; cached: number; total: number
+  cost: number | null // 仅合计可计价的模型，无可计价数据时为 null
+  unpricedModels: string[]
+  hasData: boolean
+}
+/** 每百万 tokens 的人民币单价。 */
+export interface ModelPriceDto { model: string; input: number; output: number; cached: number }
+export type BalanceStatus = 'ok' | 'unsupported' | 'failed'
+export interface BalanceItemDto {
+  providerId: string; providerName: string; status: BalanceStatus
+  balance?: number; currency?: string; error?: string
+}
+export interface BalanceQueryResult { items: BalanceItemDto[]; fetchedAt: string }

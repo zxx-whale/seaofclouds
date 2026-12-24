@@ -5,6 +5,8 @@ import type {
   FlowTemplateInput, FlowRunDto, FlowRunInput, OutputLocale,
 } from '../../../shared/types'
 import { AutomationError } from './docRunner'
+import type { CliResult } from '../agentAdapters/demandCli'
+import { insertUsage } from '../usageService'
 
 const identity = `x.id, x.project_id projectId, COALESCE(p.name,x.project_id) projectName,
   x.agent_id agentId, COALESCE(a.name,x.agent_id) agentName, x.output_dir outputDir, x.output_locale outputLocale`
@@ -20,6 +22,10 @@ function required<T>(row: T | undefined) {
 
 export class AutomationStore {
   constructor(readonly db: Database.Database) {}
+
+  addUsage(agentId: string, usage: CliResult['usage']) {
+    insertUsage(this.db, agentId, usage)
+  }
 
   jobs(id?: string, dueAt?: Date) {
     const filter = id ? 'WHERE x.id=?' : dueAt ? 'WHERE x.enabled=1 AND x.next_run_at<=?' : ''
@@ -151,7 +157,7 @@ export class AutomationStore {
 
   flow(id: string) { return required(this.flows(id)[0]) }
 
-  saveFlow(run: FlowRunDto, changed: FlowStepRunDto[]) {
+  saveFlow(run: FlowRunDto, changed: FlowStepRunDto[], usage?: CliResult['usage']) {
     this.db.transaction(() => {
       this.db.prepare(`UPDATE flow_runs SET status=?,current_step_index=?,output_path=?,error_code=?,error_detail=?,
         ended_at=?,duration_ms=? WHERE id=?`).run(run.status, run.currentStepIndex, run.outputPath, run.errorCode,
@@ -160,6 +166,7 @@ export class AutomationStore {
         error_code=?,error_detail=?,started_at=?,ended_at=?,duration_ms=? WHERE id=?`)
       for (const s of changed) update.run(s.status, Number(s.confirmed), s.attempt, s.outputText, s.errorCode,
         s.errorDetail, s.startedAt, s.endedAt, s.durationMs, s.id)
+      if (usage) this.addUsage(run.agentId, usage)
     })()
   }
 }

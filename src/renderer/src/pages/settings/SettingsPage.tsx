@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Button, SegmentedControl, Switch, useToast } from '../../components/ui';
+import { ModelPricesEditor } from '../../components/settings/ModelPricesEditor';
 import { useT } from '../../i18n/I18nProvider';
 import {
   apiErrorDetail,
@@ -394,6 +395,32 @@ export function SettingsPage() {
               invalidMessage={timeoutInvalid}
               onCommit={(minutes) => applyPatch({ timeouts: { verifyMs: minutes * 60000 } })}
             />
+          </div>
+        </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-billing-title">
+        <h2 id="settings-billing-title" className="section-title">
+          {t('settings.sections.billing')}
+        </h2>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.billing.threshold')}</span>
+              <span className="settings-hint">{t('settings.billing.threshold.desc')}</span>
+            </div>
+            <NumberSetting
+              label={t('settings.billing.threshold')}
+              value={snapshot.balance?.warnThreshold ?? 0}
+              min={0}
+              max={1e9}
+              unit={t('settings.billing.unit')}
+              invalidMessage={t('settings.billing.invalid')}
+              onCommit={(next) => applyPatch({ balance: { warnThreshold: next } })}
+            />
+          </div>
+          <div className="settings-row settings-row--stack">
+            <ModelPricesEditor />
           </div>
         </div>
       </section>
