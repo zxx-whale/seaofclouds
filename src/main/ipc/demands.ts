@@ -40,9 +40,17 @@ export function registerDemandsIpc(db: Database.Database) {
     })
   }
   const id = (input: unknown) => z.string().min(1).parse(input)
-  handle(channels.create, input => service.create(demandInputSchema.parse(input)))
+  handle(channels.create, input => {
+    const parsed = demandInputSchema.safeParse(input)
+    if (!parsed.success) {
+      if (parsed.error.issues.some(issue => issue.path[0] === 'images')) throw new DemandError('demand.invalidImage')
+      throw parsed.error
+    }
+    return service.create(parsed.data)
+  })
   handle(channels.list, () => service.list())
   handle(channels.get, key => service.get(id(key)))
+  handle(channels.getAttachment, key => service.getAttachment(id(key)))
   for (const action of ['approvePlan', 'rejectPlan', 'retry', 'accept', 'rejectAcceptance'] as const) {
     handle(channels[action], (key, reason) => service.action(id(key), action, typeof reason === 'string' ? reason : ''))
   }

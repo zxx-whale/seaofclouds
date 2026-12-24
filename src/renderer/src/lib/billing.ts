@@ -1,4 +1,4 @@
-import type { BalanceItemDto } from './ipc';
+import type { BalanceItemDto, BalanceQueryResult } from './ipc';
 
 /** Fixed 8-colour palette; warm/cool alternation, readable on both light and dark surfaces. */
 export const CHART_COLORS = [
@@ -25,6 +25,17 @@ export function isBalanceLow(item: BalanceItemDto, threshold: number): boolean {
     threshold > 0 &&
     item.balance < threshold
   );
+}
+
+export function hasLowBalance(
+  balance: BalanceQueryResult | readonly BalanceItemDto[] | null | undefined,
+  threshold: number,
+): boolean {
+  if (!balance) return false;
+  if (Array.isArray(balance)) {
+    return (balance as readonly BalanceItemDto[]).some((item) => isBalanceLow(item, threshold));
+  }
+  return (balance as BalanceQueryResult).items.some((item) => isBalanceLow(item, threshold));
 }
 
 const CURRENCY_SYMBOL: Record<string, string> = {

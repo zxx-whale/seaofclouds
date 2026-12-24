@@ -16,6 +16,7 @@ import {
 import { useDemandStore } from '../../stores/demandStore';
 import { Button, Dialog, ErrorNotice, useToast } from '../../components/ui';
 import { FailureDetails } from '../../components/demand/FailureDetails';
+import { DemandImages } from '../../components/demand/DemandImages';
 import { LogPanel } from '../../components/demand/LogPanel';
 import { PlanPanel } from '../../components/demand/PlanPanel';
 import { ReasonDialog } from '../../components/demand/ReasonDialog';
@@ -184,6 +185,11 @@ export function ActiveDemandPanel({ demand }: ActiveDemandPanelProps) {
       </header>
 
       <div className="demand-card-body">
+        <div className="demand-card-requirement">
+          <p className="demand-requirement-text">{demand.requirement}</p>
+          <DemandImages images={demand.images ?? detail?.demand.images ?? []} />
+        </div>
+
         {demand.status === 'PENDING' && queued ? (
           <div className="queue-panel">
             <p className="queue-text">

@@ -26,6 +26,7 @@ export const M2_IPC_CHANNELS = {
   agentsRemove: 'agents:remove',
   providersList: 'providers:list',
   providersSave: 'providers:save',
+  providersSetEnabled: 'providers:setEnabled',
   providersRemove: 'providers:remove',
   providersTest: 'providers:test',
   providersFetchModels: 'providers:fetchModels',
@@ -52,7 +53,7 @@ export type DemandStatus = (typeof STATUS_VALUES)[number]
 
 export const M3_EVENTS = { updated: 'demand.updated', log: 'demand.log', permission: 'permission.requested' } as const
 export const M3_CHANNELS = {
-  create: 'demands:create', list: 'demands:list', get: 'demands:get',
+  create: 'demands:create', list: 'demands:list', get: 'demands:get', getAttachment: 'demands:getAttachment',
   approvePlan: 'demands:approvePlan', rejectPlan: 'demands:rejectPlan',
   abort: 'demands:abort', retry: 'demands:retry', cancelQueued: 'demands:cancelQueued',
   accept: 'demands:accept', rejectAcceptance: 'demands:rejectAcceptance',

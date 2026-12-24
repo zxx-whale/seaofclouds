@@ -16,9 +16,11 @@ export interface NotificationSettings { onSuccess: boolean; onFailure: boolean; 
 export interface RuntimeSettings { agentConcurrency: number; closeToTray: boolean; autoStart: boolean; logLevel: LogLevel }
 export interface TimeoutSettings { planMs: number; executeMs: number; verifyMs: number; permissionConfirmMs: number }
 export interface BalanceSettings { warnThreshold: number } // 0 关闭提醒
+export interface ShortcutSettings { submitDemand: string }
 
 export interface SettingsPatch extends Partial<AppSettings> {
   balance?: Partial<BalanceSettings>
+  shortcuts?: Partial<ShortcutSettings>
   notifications?: Partial<NotificationSettings>
   runtime?: Partial<RuntimeSettings>
   timeouts?: Partial<TimeoutSettings>
@@ -27,6 +29,7 @@ export interface SettingsPatch extends Partial<AppSettings> {
 
 export interface SettingsSnapshot {
   balance: BalanceSettings
+  shortcuts: ShortcutSettings
   settings: AppSettings
   resolvedLocale: 'zh-CN' | 'en-US'
   resolvedTheme: 'light' | 'dark'
@@ -39,6 +42,7 @@ export interface SettingsSnapshot {
 
 export interface AppConfig {
   balance?: Partial<BalanceSettings>
+  shortcuts?: Partial<ShortcutSettings>
   schemaVersion: 1
   appearance: AppSettings
   notifications?: Partial<NotificationSettings>
@@ -74,6 +78,7 @@ export type AppErrorCode =
   | 'demand.projectRequired' | 'demand.requirementRequired'
   | 'demand.rejectReasonRequired' | 'demand.denyReasonRequired'
   | 'demand.notFound' | 'demand.invalidState' | 'demand.pathMissing'
+  | 'demand.invalidImage' | 'demand.attachmentNotFound'
   | 'demand.agentUnavailable' | 'demand.permissionUnsupported' | 'demand.roleMissing'
   | 'demand.planRejectLimit' | 'demand.retryLimit' | 'demand.planGenFailed'
   | 'demand.rollbackUnsupported' | 'demand.rollbackFailed' | 'permission.notFound'
@@ -197,7 +202,10 @@ export interface ProviderTestResult {
 }
 
 export type OutputLocale = SettingsSnapshot['resolvedLocale']
-export interface DemandInput { projectId: string; agentId?: string; requirement: string; difficulty?: DemandDifficulty }
+export interface DemandImageDto { id: string; name: string; mime: string; size: number; createdAt: string }
+export interface DemandImageInput { name?: string; mime: string; dataBase64: string }
+export interface DemandAttachmentData { dataUrl: string; name: string; mime: string }
+export interface DemandInput { projectId: string; agentId?: string; requirement: string; difficulty?: DemandDifficulty; images?: DemandImageInput[] }
 export interface DemandDto {
   id: string
   projectId: string
@@ -225,6 +233,7 @@ export interface DemandDto {
   createdAt: string
   updatedAt: string
   finishedAt: string | null
+  images: DemandImageDto[]
 }
 export interface PlanStep { title: string; detail?: string }
 export interface PlanAcceptanceItem { id: string; text: string }
@@ -391,6 +400,6 @@ export interface ModelPriceDto { model: string; input: number; output: number; c
 export type BalanceStatus = 'ok' | 'unsupported' | 'failed'
 export interface BalanceItemDto {
   providerId: string; providerName: string; status: BalanceStatus
-  balance?: number; currency?: string; error?: string
+  balance?: number; used?: number; currency?: string; error?: string
 }
 export interface BalanceQueryResult { items: BalanceItemDto[]; fetchedAt: string }

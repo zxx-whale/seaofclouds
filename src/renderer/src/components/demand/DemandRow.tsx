@@ -20,6 +20,7 @@ import {
 import { useDemandStore } from '../../stores/demandStore';
 import { Button, ErrorNotice, useToast } from '../ui';
 import { DiffPanel } from './DiffPanel';
+import { DemandImages } from './DemandImages';
 import { FailureDetails } from './FailureDetails';
 import { PlanPanel } from './PlanPanel';
 import { ReportPanel } from './ReportPanel';
@@ -221,6 +222,7 @@ export function DemandRow({ demand }: DemandRowProps) {
       {openPanel ? (
         <div className="demand-panel">
           <h3 className="demand-panel-title">{demand.title}</h3>
+          <DemandImages images={demand.images ?? detail?.demand.images ?? []} className="demand-panel-images" />
           <ErrorNotice error={detailError} />
           {demand.status === 'FAILED' ? <FailureDetails demand={demand} /> : null}
           {openPanel === 'requirement' ? (

@@ -3,6 +3,7 @@ import { LLM_PROTOCOLS } from './providerPresets'
 import { APP_NAME, DEFAULT_SETTINGS } from './constants'
 import { AGENT_ROLES } from './agentRoles'
 import { DEMAND_DIFFICULTIES } from './tokens'
+import { DEFAULT_SUBMIT_SHORTCUT, normalizeShortcut } from './shortcuts'
 
 export const agentRolesSchema = z.array(z.enum(AGENT_ROLES)).transform(roles => [...new Set(roles)])
 
@@ -32,6 +33,11 @@ const timeouts = z.object({
 })
 
 const balance = z.object({ warnThreshold: z.number().min(0).max(1e9) })
+const shortcuts = z.object({
+  submitDemand: z.string().trim().max(64)
+    .refine(value => value === '' || normalizeShortcut(value) !== null)
+    .default(DEFAULT_SUBMIT_SHORTCUT),
+})
 const price = z.number().finite().min(0).max(1e6)
 export const modelPricesSchema = z.array(z.object({
   model: z.string().trim().min(1).max(120),
@@ -40,6 +46,7 @@ export const modelPricesSchema = z.array(z.object({
 
 export const appConfigSchema = z.object({
   balance: balance.default({ warnThreshold: 20 }),
+  shortcuts: shortcuts.default({ submitDemand: DEFAULT_SUBMIT_SHORTCUT }),
   schemaVersion: z.literal(1),
   appearance: appSettingsSchema,
   notifications: notifications.default({}),
@@ -53,9 +60,14 @@ export const appConfigSchema = z.object({
   onboardingDone: z.boolean().default(false),
 })
 
+export const demandImageInputSchema = z.object({
+  name: z.string().optional(),
+  mime: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+  dataBase64: z.string().min(1),
+})
 export const demandInputSchema = z.object({
   projectId: z.string().default(''), agentId: z.string().optional(), requirement: z.string().default(''),
-  difficulty: z.enum(DEMAND_DIFFICULTIES).optional(),
+  difficulty: z.enum(DEMAND_DIFFICULTIES).optional(), images: z.array(demandImageInputSchema).max(4).optional(),
 })
 export const logOptionsSchema = z.object({
   beforeSeq: z.number().int().positive().optional(), limit: z.number().int().positive().optional(),
@@ -63,6 +75,7 @@ export const logOptionsSchema = z.object({
 
 export const settingsPatchSchema = appSettingsSchema.partial().extend({
   balance: balance.partial().optional(),
+  shortcuts: shortcuts.partial().optional(),
   notifications: notifications.partial().optional(),
   runtime: runtime.partial().optional(),
   timeouts: timeouts.partial().optional(),

@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Button, SegmentedControl, Switch, useToast } from '../../components/ui';
 import { ModelPricesEditor } from '../../components/settings/ModelPricesEditor';
+import { ShortcutRecorder } from '../../components/settings/ShortcutRecorder';
+import { DEFAULT_SUBMIT_SHORTCUT } from '../../../../shared/shortcuts';
 import { useT } from '../../i18n/I18nProvider';
 import {
   apiErrorDetail,
@@ -172,6 +174,26 @@ export function SettingsPage() {
     verifyMs: 900000,
     permissionConfirmMs: 300000,
   };
+  const shortcuts = (snapshot as unknown as {
+    shortcuts?: { submitDemand: string };
+  }).shortcuts ?? { submitDemand: DEFAULT_SUBMIT_SHORTCUT };
+
+  const handleShortcutCommit = async (next: string): Promise<boolean> => {
+    try {
+      await update({
+        shortcuts: { submitDemand: next },
+      } as unknown as SettingsPatch);
+      toast({ title: t('settings.shortcuts.saved') });
+      return true;
+    } catch (err) {
+      toast({
+        title: t('errors.settings.updateFailed'),
+        description: apiErrorDetail(err),
+        variant: 'error',
+      });
+      return false;
+    }
+  };
 
   const applyPatch = async (patch: SettingsPatch): Promise<boolean> => {
     try {
@@ -282,6 +304,24 @@ export function SettingsPage() {
               />
             </div>
           ))}
+        </div>
+      </section>
+
+      <section className="settings-card" aria-labelledby="settings-shortcuts-title">
+        <h2 id="settings-shortcuts-title" className="section-title">
+          {t('settings.sections.shortcuts')}
+        </h2>
+        <div className="settings-rows">
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.shortcuts.submitDemand')}</span>
+              <span className="settings-hint">{t('settings.shortcuts.submitDemand.desc')}</span>
+            </div>
+            <ShortcutRecorder
+              value={shortcuts.submitDemand}
+              onCommit={handleShortcutCommit}
+            />
+          </div>
         </div>
       </section>
 

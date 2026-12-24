@@ -42,6 +42,7 @@ const api: SeaOfCloudsApi = {
     create: input => ipcRenderer.invoke(channels.create, input),
     list: () => ipcRenderer.invoke(channels.list),
     get: id => ipcRenderer.invoke(channels.get, id),
+    getAttachment: id => ipcRenderer.invoke(channels.getAttachment, id),
     approvePlan: id => ipcRenderer.invoke(channels.approvePlan, id),
     rejectPlan: (id, reason) => ipcRenderer.invoke(channels.rejectPlan, id, reason),
     abort: id => ipcRenderer.invoke(channels.abort, id),
@@ -89,6 +90,7 @@ const api: SeaOfCloudsApi = {
   providers: {
     list: () => ipcRenderer.invoke(M2_IPC_CHANNELS.providersList) as Promise<ApiResult<ProviderDto[]>>,
     save: (input: ProviderInput) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersSave, input) as Promise<ApiResult<ProviderDto>>,
+    setEnabled: (id: string, enabled: boolean) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersSetEnabled, id, enabled) as Promise<ApiResult<ProviderDto>>,
     remove: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersRemove, id) as Promise<ApiResult<{ id: string }>>,
     test: (input: ProviderTestInput) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersTest, input) as Promise<ApiResult<ProviderTestResult>>,
     fetchModels: (input: ProviderTestInput) => ipcRenderer.invoke(M2_IPC_CHANNELS.providersFetchModels, input) as Promise<ApiResult<string[]>>,

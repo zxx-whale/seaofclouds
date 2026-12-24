@@ -12,6 +12,8 @@ import {
   type SelectOption,
 } from '../../components/ui';
 import { useT } from '../../i18n/I18nProvider';
+import { BalanceSection } from '../../components/balance/BalanceSection';
+import { UsageSection } from '../../components/usage/UsageSection';
 import {
   apiErrorDetail,
   apiErrorMessage,
@@ -203,6 +205,7 @@ export function ProvidersPanel() {
   const load = useProviderStore((s) => s.load);
   const save = useProviderStore((s) => s.save);
   const remove = useProviderStore((s) => s.remove);
+  const setEnabled = useProviderStore((s) => s.setEnabled);
   const test = useProviderStore((s) => s.test);
   const fetchModels = useProviderStore((s) => s.fetchModels);
 
@@ -224,6 +227,7 @@ export function ProvidersPanel() {
   const [fetching, setFetching] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProviderDto | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  const [toggleBusyId, setToggleBusyId] = useState<string | null>(null);
 
   const presetList = useMemo(() => nonCustomPresets(), []);
   const activePreset = useMemo(
@@ -481,6 +485,18 @@ export function ProvidersPanel() {
     }
   };
 
+  const handleToggleProvider = async (provider: ProviderDto, enabled: boolean) => {
+    setToggleBusyId(provider.id);
+    try {
+      await setEnabled(provider.id, enabled);
+      toast({ title: t('providers.enabled.success') });
+    } catch (err) {
+      notifyError(err);
+    } finally {
+      setToggleBusyId(null);
+    }
+  };
+
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleteBusy(true);
@@ -619,6 +635,30 @@ export function ProvidersPanel() {
     </div>
   );
 
+  const testOutcomeBlock = testOutcome ? (
+    testOutcome.ok ? (
+      <p className="inline-message inline-message--success" role="status">
+        {t('provider.test.success')}
+      </p>
+    ) : (
+      <div className="inline-message inline-message--error" role="alert">
+        <p>{t(errorMessageKey(testOutcome.error?.code ?? ''))}</p>
+        {testOutcome.error?.detail ? <p>{testOutcome.error.detail}</p> : null}
+      </div>
+    )
+  ) : null;
+
+  const testButton = (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={() => void handleTest()}
+      disabled={testing || saving || fetching}
+    >
+      {testing ? t('providers.test.running') : t('providers.test.button')}
+    </Button>
+  );
+
   const advancedSection = (
     <div className="advanced-section">
       <button
@@ -638,48 +678,23 @@ export function ProvidersPanel() {
       {advancedOpen ? (
         <div className="advanced-panel form-grid">
           {form.tab === 'preset' ? (
-            <Input
-              label={t('providers.baseUrl.label')}
-              placeholder={t('providers.baseUrl.placeholder')}
-              value={form.baseUrl}
-              error={formErrors.baseUrl ? t(formErrors.baseUrl) : undefined}
-              onChange={(event) => {
-                patchForm({ baseUrl: event.target.value });
-                clearError('baseUrl');
-              }}
-            />
+            <>
+              <div className="field-with-action">
+                <Input
+                  label={t('providers.baseUrl.label')}
+                  placeholder={t('providers.baseUrl.placeholder')}
+                  value={form.baseUrl}
+                  error={formErrors.baseUrl ? t(formErrors.baseUrl) : undefined}
+                  onChange={(event) => {
+                    patchForm({ baseUrl: event.target.value });
+                    clearError('baseUrl');
+                  }}
+                />
+                {testButton}
+              </div>
+              {testOutcomeBlock}
+            </>
           ) : null}
-          <div className="advanced-test">
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => void handleTest()}
-              disabled={testing || saving || fetching}
-            >
-              {testing ? t('providers.test.running') : t('providers.test.button')}
-            </Button>
-            {testOutcome ? (
-              testOutcome.ok ? (
-                <p className="inline-message inline-message--success" role="status">
-                  {t('provider.test.success')}
-                </p>
-              ) : (
-                <div className="inline-message inline-message--error" role="alert">
-                  <p>{t(errorMessageKey(testOutcome.error?.code ?? ''))}</p>
-                  {testOutcome.error?.detail ? <p>{testOutcome.error.detail}</p> : null}
-                </div>
-              )
-            ) : null}
-          </div>
-          <div className="switch-field">
-            <Switch
-              checked={form.enabled}
-              onCheckedChange={(checked) => patchForm({ enabled: checked })}
-              disabled={saving}
-              aria-label={t('providers.enabled.toggle')}
-            />
-            <span className="meta-label">{t('providers.enabled.label')}</span>
-          </div>
         </div>
       ) : null}
     </div>
@@ -707,6 +722,7 @@ export function ProvidersPanel() {
           <ul className="data-list">
             {providers.map((provider) => {
               const models = providerModelsOf(provider);
+              const toggleBusy = toggleBusyId === provider.id;
               return (
                 <li key={provider.id} className="data-row">
                   <div className="data-row-main">
@@ -722,13 +738,14 @@ export function ProvidersPanel() {
                     <p className="data-row-path" title={provider.baseUrl}>
                       {provider.baseUrl}
                     </p>
-                    {provider.hasKey && provider.maskedKey ? (
-                      <p className="data-row-meta">
-                        <span>{t('providers.keyMasked', { masked: provider.maskedKey })}</span>
-                      </p>
-                    ) : null}
                   </div>
                   <div className="data-row-actions">
+                    <Switch
+                      checked={provider.enabled}
+                      onCheckedChange={(checked) => void handleToggleProvider(provider, checked)}
+                      disabled={toggleBusy}
+                      aria-label={t('providers.enabled.toggleNamed', { name: provider.name })}
+                    />
                     <Button size="sm" variant="ghost" onClick={() => openEdit(provider)}>
                       {t('common.edit')}
                     </Button>
@@ -746,6 +763,9 @@ export function ProvidersPanel() {
           </ul>
         )}
       </section>
+
+      <UsageSection />
+      <BalanceSection />
 
       <Dialog
         open={dialogOpen}
@@ -853,7 +873,7 @@ export function ProvidersPanel() {
                   }}
                 />
               </div>
-              <div className="form-row">
+              <div className="form-grid form-grid--tight">
                 <Select
                   label={t('providers.protocol.label')}
                   value={form.protocol}
@@ -864,16 +884,20 @@ export function ProvidersPanel() {
                     clearError('protocol');
                   }}
                 />
-                <Input
-                  label={t('providers.baseUrl.label')}
-                  placeholder={t('providers.baseUrl.placeholder')}
-                  value={form.baseUrl}
-                  error={formErrors.baseUrl ? t(formErrors.baseUrl) : undefined}
-                  onChange={(event) => {
-                    patchForm({ baseUrl: event.target.value });
-                    clearError('baseUrl');
-                  }}
-                />
+                <div className="field-with-action">
+                  <Input
+                    label={t('providers.baseUrl.label')}
+                    placeholder={t('providers.baseUrl.placeholder')}
+                    value={form.baseUrl}
+                    error={formErrors.baseUrl ? t(formErrors.baseUrl) : undefined}
+                    onChange={(event) => {
+                      patchForm({ baseUrl: event.target.value });
+                      clearError('baseUrl');
+                    }}
+                  />
+                  {testButton}
+                </div>
+                {testOutcomeBlock}
               </div>
               <Input
                 label={t('providers.apiKey.label')}
@@ -886,7 +910,6 @@ export function ProvidersPanel() {
               />
               <p className="form-note">{t('providers.keyStorageNote')}</p>
               {modelsSection}
-              {advancedSection}
             </div>
           )}
 

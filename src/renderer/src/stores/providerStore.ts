@@ -5,6 +5,7 @@ import {
   listProviders,
   removeProvider,
   saveProvider,
+  setProviderEnabled,
   testProvider,
   type ProviderDto,
   type ProviderInputWithModels,
@@ -19,6 +20,7 @@ interface ProviderState {
   load: () => Promise<void>;
   save: (input: ProviderInputWithModels) => Promise<ProviderDto>;
   remove: (id: string) => Promise<void>;
+  setEnabled: (id: string, enabled: boolean) => Promise<ProviderDto>;
   test: (input: ProviderTestInputWithModels) => Promise<ProviderTestResult>;
   fetchModels: (input: ProviderTestInputWithModels) => Promise<string[]>;
 }
@@ -58,6 +60,21 @@ export const useProviderStore = create<ProviderState>()((set) => ({
       await removeProvider(id);
       const providers = await listProviders();
       set({ providers, error: null });
+    } catch (err) {
+      set({ error: errorCodeOf(err) });
+      throw err;
+    }
+  },
+
+  setEnabled: async (id, enabled) => {
+    set({ error: null });
+    try {
+      const updated = await setProviderEnabled(id, enabled);
+      set((state) => ({
+        providers: state.providers.map((item) => (item.id === updated.id ? updated : item)),
+        error: null,
+      }));
+      return updated;
     } catch (err) {
       set({ error: errorCodeOf(err) });
       throw err;

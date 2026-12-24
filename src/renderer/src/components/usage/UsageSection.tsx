@@ -81,7 +81,7 @@ function UsageTooltipContent({
   );
 }
 
-export function UsagePage() {
+export function UsageSection() {
   const { t, locale } = useT();
   const summary = useBillingStore((s) => s.summary);
   const summaryLoading = useBillingStore((s) => s.summaryLoading);
@@ -127,18 +127,19 @@ export function UsagePage() {
   const showUnpricedHint = showData && (summary?.unpricedModels.length ?? 0) > 0;
 
   return (
-    <section className="usage-page" aria-label={t('nav.usage')}>
-      <div className="page-toolbar">
-        <SegmentedControl<RangeValue>
-          label={t('usage.range.label')}
-          value={rangeToValue(days)}
-          options={RANGE_OPTIONS.map((option) => ({
-            value: option.value,
-            label: t(option.labelKey),
-          }))}
-          onChange={(value) => setDays(valueToRange(value))}
-        />
+    <section className="section-card usage-page" aria-label={t('nav.usage')}>
+      <div className="section-card-header">
+        <h2 className="section-card-title">{t('nav.usage')}</h2>
         <div className="page-toolbar-actions">
+          <SegmentedControl<RangeValue>
+            label={t('usage.range.label')}
+            value={rangeToValue(days)}
+            options={RANGE_OPTIONS.map((option) => ({
+              value: option.value,
+              label: t(option.labelKey),
+            }))}
+            onChange={(value) => setDays(valueToRange(value))}
+          />
           <Button
             variant="secondary"
             size="sm"

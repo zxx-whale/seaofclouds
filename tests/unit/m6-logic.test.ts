@@ -1,8 +1,11 @@
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type Database from 'better-sqlite3'
+import type { AgentDto } from '../../src/shared/types'
 import { contextBridge, ipcMain, ipcRenderer } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { migrateDatabase } from '../../src/main/db'
@@ -11,17 +14,25 @@ import type { AutomationConfig } from '../../src/main/services/automation/docRun
 import { FlowService } from '../../src/main/services/automation/flowService'
 import { AutomationScheduler } from '../../src/main/services/automation/scheduler'
 import { AutomationStore } from '../../src/main/services/automation/store'
-import { BalanceService, balanceSupport, parseBalance } from '../../src/main/services/balanceService'
+import { BalanceService, balanceSupport, parseBalance, parseRelayBilling, relayBillingPrefixes } from '../../src/main/services/balanceService'
+import { registerProvidersIpc } from '../../src/main/ipc/providers'
+import { registerDemandsIpc } from '../../src/main/ipc/demands'
+import { DemandService } from '../../src/main/services/demandService'
+import { DemandRunner } from '../../src/main/services/demandRunner'
+import { ProviderService } from '../../src/main/services/providerService'
 import { SecretService } from '../../src/main/services/secretService'
 import { SettingsService } from '../../src/main/services/settingsService'
+import { buildPrompt } from '../../src/main/services/prompts'
 import { UsageService } from '../../src/main/services/usageService'
 import type { SeaOfCloudsApi } from '../../src/preload/api'
-import { M6_CHANNELS } from '../../src/shared/constants'
+import { M2_IPC_CHANNELS, M3_CHANNELS, M6_CHANNELS } from '../../src/shared/constants'
+import { DEFAULT_SUBMIT_SHORTCUT, matchesShortcut, normalizeShortcut } from '../../src/shared/shortcuts'
 
 vi.mock('electron', () => ({
-  app: { isReady: () => false, setLoginItemSettings: vi.fn(), getVersion: () => '1' },
+  app: { isReady: () => false, isPackaged: false, getAppPath: () => process.cwd(), setLoginItemSettings: vi.fn(), getVersion: () => '1' },
   nativeTheme: { shouldUseDarkColors: false },
   contextBridge: { exposeInMainWorld: vi.fn() }, ipcMain: { handle: vi.fn() }, ipcRenderer: { invoke: vi.fn() },
+  webContents: { getAllWebContents: () => [] },
 }))
 
 const cleanup: (() => void)[] = []
@@ -53,11 +64,26 @@ function fixture() {
   function record(at: Date, model = 'alpha', input = 1, output = 0, cached = 0) {
     insert.run(model, input, output, cached, at.toISOString())
   }
-  function provider(id: string, base: string, enabled = 1) {
+  function provider(id: string, base: string, enabled = 1, kind = 'cloud') {
     db.prepare(`INSERT INTO providers(id,name,kind,protocol,base_url,enabled,created_at,updated_at)
-      VALUES(?,?,'cloud','openai-compatible',?,?,'','')`).run(id, id, base, enabled)
+      VALUES(?,?,?,'openai-compatible',?,?,'','')`).run(id, id, kind, base, enabled)
   }
   return { dir, db, usage, record, provider }
+}
+
+function demandFixture() {
+  const { db, dir } = fixture()
+  db.prepare("INSERT INTO projects(id,name,path,created_at,updated_at) VALUES('p','项目',?,'','')").run(dir)
+  const service = new DemandService(db, {
+    dataDir: dir, hook: '', fake: '', locale: () => 'zh-CN',
+    runtime: () => ({ concurrency: 1, timeouts: { planMs: 600000, executeMs: 3600000, verifyMs: 900000, permissionConfirmMs: 300000 } }),
+    updated: () => {}, permission: () => {}, log: () => {},
+  })
+  const agent = { id: 'agent', name: 'fake agent', enabled: true } as AgentDto
+  Reflect.set(service, 'context', () => ({ project: { name: '项目', path: dir }, executor: agent, agent,
+    description: '', techStack: '', ignoreDirs: [], images: [] }))
+  vi.spyOn(DemandRunner.prototype, 'run').mockResolvedValue(undefined)
+  return { db, dir, service }
 }
 
 describe('本地自然日用量', () => {
@@ -235,11 +261,218 @@ describe('服务端余额', () => {
   })
 })
 
+describe('中转站余额与用量', () => {
+  it('识别自定义提供商，优先已知厂商，生成 /v1 回退前缀并解析 USD 金额', () => {
+    expect(balanceSupport('https://relay.example/v1/', 'custom')).toBe('relay')
+    expect(balanceSupport('https://api.deepseek.com/v1', 'custom')).toBe('deepseek')
+    expect(balanceSupport('https://relay.example/v1')).toBeUndefined()
+    expect(relayBillingPrefixes('https://relay.example/v1/')).toEqual(['https://relay.example/v1', 'https://relay.example'])
+    expect(relayBillingPrefixes('https://relay.example/custom')).toEqual(['https://relay.example/custom'])
+    expect(relayBillingPrefixes('https://user:pass@relay.example/v1')).toEqual([])
+    expect(parseRelayBilling({ hard_limit_usd: '20.50' }, { total_usage: '1250' }))
+      .toEqual({ balance: 8, used: 12.5, currency: 'USD' })
+    for (const [subscription, usage] of [
+      [{ hard_limit_usd: -1 }, { total_usage: 0 }], [{ hard_limit_usd: 1 }, { total_usage: 'bad' }],
+      [{}, { total_usage: 1 }], [{ hard_limit_usd: 1 }, {}],
+    ]) expect(() => parseRelayBilling(subscription, usage)).toThrow()
+  })
+
+  it('订阅与近 30 天用量均成功才返回余额，日期为 UTC 且每次请求带超时和禁止重定向', async () => {
+    const { db, provider } = fixture()
+    provider('relay', 'https://relay.example/v1', 1, 'custom')
+    vi.spyOn(SecretService.prototype, 'read').mockReturnValue('relay-secret')
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    const fetchImpl = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ hard_limit_usd: 20 }))
+      .mockResolvedValueOnce(Response.json({ total_usage: 1250 }))
+    const result = await new BalanceService(db, { fetchImpl, now }).queryAll()
+    expect(result.items).toEqual([{ providerId: 'relay', providerName: 'relay', status: 'ok', balance: 7.5, used: 12.5, currency: 'USD' }])
+    const start = new Date(Date.UTC(now().getUTCFullYear(), now().getUTCMonth(), now().getUTCDate() - 29)).toISOString().slice(0, 10)
+    const end = new Date(Date.UTC(now().getUTCFullYear(), now().getUTCMonth(), now().getUTCDate() + 1)).toISOString().slice(0, 10)
+    expect(fetchImpl.mock.calls.map(call => call[0])).toEqual([
+      'https://relay.example/v1/dashboard/billing/subscription',
+      `https://relay.example/v1/dashboard/billing/usage?start_date=${start}&end_date=${end}`,
+    ])
+    for (const [, options] of fetchImpl.mock.calls) expect(options).toMatchObject({
+      method: 'GET', redirect: 'error', headers: { Authorization: 'Bearer relay-secret' }, signal: expect.any(AbortSignal),
+    })
+    expect(timeout).toHaveBeenCalledTimes(2)
+    expect(timeout).toHaveBeenCalledWith(8000)
+  })
+
+  it('第一前缀失败后回退，401、非 JSON、缺密钥和不支持项均脱敏失败', async () => {
+    const { db, provider } = fixture()
+    provider('fallback', 'https://fallback.example/v1', 1, 'custom')
+    provider('unauthorized', 'https://unauthorized.example', 1, 'custom')
+    provider('bad-json', 'https://bad-json.example', 1, 'custom')
+    provider('missing', 'https://missing.example', 1, 'custom')
+    provider('unsupported', 'https://unsupported.example', 1, 'cloud')
+    vi.spyOn(SecretService.prototype, 'read').mockImplementation(id => id === 'missing' ? null : 'relay-secret')
+    const fetchImpl = vi.fn<typeof fetch>(async input => {
+      const url = String(input)
+      if (url.includes('fallback.example/v1/')) return new Response('', { status: 404 })
+      if (url.includes('fallback.example/dashboard/billing/subscription')) return Response.json({ hard_limit_usd: '5' })
+      if (url.includes('fallback.example/dashboard/billing/usage')) return Response.json({ total_usage: 200 })
+      if (url.includes('unauthorized.example')) return new Response('', { status: 401 })
+      return new Response('not json')
+    })
+    const { items } = await new BalanceService(db, { fetchImpl, now }).queryAll()
+    expect(items).toMatchObject([
+      { providerId: 'fallback', status: 'ok', balance: 3, used: 2, currency: 'USD' },
+      { providerId: 'unauthorized', status: 'failed', error: 'HTTP 401' },
+      { providerId: 'bad-json', status: 'failed', error: 'Invalid balance response' },
+      { providerId: 'missing', status: 'failed', error: 'MISSING_API_KEY' },
+      { providerId: 'unsupported', status: 'unsupported' },
+    ])
+    const requested = fetchImpl.mock.calls.map(call => String(call[0]))
+    expect(requested).toHaveLength(5)
+    expect(requested).toEqual(expect.arrayContaining([
+      'https://fallback.example/v1/dashboard/billing/subscription',
+      'https://fallback.example/dashboard/billing/subscription',
+      expect.stringContaining('https://fallback.example/dashboard/billing/usage?'),
+      'https://unauthorized.example/dashboard/billing/subscription',
+      'https://bad-json.example/dashboard/billing/subscription',
+    ]))
+    expect(JSON.stringify(items)).not.toContain('relay-secret')
+  })
+
+  it('通过本地 HTTP 中转站读取订阅与 usage', async () => {
+    const { db, provider } = fixture()
+    const requests: string[] = []
+    const server = createServer((request, response) => {
+      requests.push(request.url ?? '')
+      response.setHeader('content-type', 'application/json')
+      if (request.url?.endsWith('/dashboard/billing/subscription')) response.end(JSON.stringify({ hard_limit_usd: 10 }))
+      else response.end(JSON.stringify({ total_usage: 450 }))
+    })
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = server.address() as AddressInfo
+      provider('local-relay', `http://127.0.0.1:${address.port}/v1`, 1, 'custom')
+      vi.spyOn(SecretService.prototype, 'read').mockReturnValue('local-relay-key')
+      const result = await new BalanceService(db, { now }).queryAll()
+      expect(result.items).toEqual([{ providerId: 'local-relay', providerName: 'local-relay', status: 'ok',
+        balance: 5.5, used: 4.5, currency: 'USD' }])
+      expect(requests).toHaveLength(2)
+      expect(requests[0]).toBe('/v1/dashboard/billing/subscription')
+      expect(requests[1]).toContain('/v1/dashboard/billing/usage?start_date=')
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    }
+  })
+})
+
+it('提供商启用状态可经 IPC 持久化并返回最新 DTO', async () => {
+  const { db, provider } = fixture()
+  provider('provider', 'https://custom.example', 1, 'custom')
+  const service = new ProviderService(db)
+  expect(service.setEnabled('provider', false)).toMatchObject({ id: 'provider', enabled: false })
+  expect(service.setEnabled('provider', true)).toMatchObject({ id: 'provider', enabled: true })
+  expect(() => service.setEnabled('missing', false)).toThrow(expect.objectContaining({ code: 'provider.notFound' }))
+
+  vi.mocked(ipcMain.handle).mockClear()
+  registerProvidersIpc(db)
+  const handlers = new Map(vi.mocked(ipcMain.handle).mock.calls)
+  const handler = handlers.get(M2_IPC_CHANNELS.providersSetEnabled)!
+  const result = await handler({} as Electron.IpcMainInvokeEvent, 'provider', false)
+  expect(result).toMatchObject({ ok: true, data: { id: 'provider', enabled: false } })
+  expect(await handler({} as Electron.IpcMainInvokeEvent, 'provider', 'false')).toEqual({ ok: false, error: { code: 'unknown' } })
+})
+
+it('需求附件迁移为版本 5，并创建、列出、读取且只将安全绝对路径写入计划上下文', () => {
+  const { db, dir, service } = demandFixture()
+  expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get()).toEqual({ version: 5 })
+  const dataBase64 = Buffer.from('screenshot-bytes').toString('base64')
+  const demand = service.create({ projectId: 'p', requirement: '检查截图', images: [
+    { name: 'C:\\work\\screen.png', mime: 'image/png', dataBase64 },
+  ] })
+  expect(demand.images).toHaveLength(1)
+  expect(demand.images[0]).toMatchObject({ name: 'screen.png', mime: 'image/png', size: Buffer.byteLength('screenshot-bytes') })
+  const stored = db.prepare('SELECT path FROM demand_attachments WHERE id=?').get(demand.images[0].id) as { path: string }
+  expect(stored.path.startsWith(join(dir, 'attachments', demand.id))).toBe(true)
+  expect(readFileSync(stored.path)).toEqual(Buffer.from('screenshot-bytes'))
+  if (process.platform !== 'win32') expect(statSync(stored.path).mode & 0o777).toBe(0o600)
+  expect(service.list().find(row => row.id === demand.id)?.images).toEqual(demand.images)
+  expect(service.get(demand.id).demand.images).toEqual(demand.images)
+  expect(service.getAttachment(demand.images[0].id)).toEqual({
+    dataUrl: `data:image/png;base64,${dataBase64}`, name: 'screen.png', mime: 'image/png',
+  })
+  const imagePaths = (service as unknown as { imagePaths(id: string): string[] }).imagePaths(demand.id)
+  const prompt = buildPrompt('plan', 'zh-CN', { requirement: demand.requirement, images: imagePaths })
+  expect(JSON.parse(prompt.split('\n').at(-1)!).images).toEqual([stored.path])
+  expect(() => service.getAttachment('missing')).toThrow(expect.objectContaining({ code: 'demand.attachmentNotFound' }))
+
+  const outside = join(dir, 'outside.png')
+  writeFileSync(outside, Buffer.from('outside'))
+  db.prepare('UPDATE demand_attachments SET path=? WHERE id=?').run(outside, demand.images[0].id)
+  expect(() => service.getAttachment(demand.images[0].id)).toThrow(expect.objectContaining({ code: 'demand.attachmentNotFound' }))
+})
+
+it('拒绝非法图片并在附件数据库写入失败后清理文件和需求记录', () => {
+  const { db, dir, service } = demandFixture()
+  const bad = { projectId: 'p', requirement: 'bad', images: [{ mime: 'image/png', dataBase64: 'a===' }] }
+  expect(() => service.create(bad)).toThrow(expect.objectContaining({ code: 'demand.invalidImage' }))
+  expect(db.prepare('SELECT COUNT(*) count FROM demands').get()).toEqual({ count: 0 })
+  expect(existsSync(join(dir, 'attachments'))).toBe(false)
+
+  db.exec(`CREATE TRIGGER reject_attachment BEFORE INSERT ON demand_attachments
+    BEGIN SELECT RAISE(ABORT, 'attachment insert rejected'); END`)
+  expect(() => service.create({ projectId: 'p', requirement: 'rollback', images: [
+    { mime: 'image/jpeg', dataBase64: Buffer.from('temporary').toString('base64') },
+  ] })).toThrow()
+  expect(db.prepare('SELECT COUNT(*) count FROM demands').get()).toEqual({ count: 0 })
+  expect(db.prepare('SELECT COUNT(*) count FROM demand_attachments').get()).toEqual({ count: 0 })
+  expect(readdirSync(join(dir, 'attachments'))).toEqual([])
+})
+
+it('demands:create 将图片 schema 错误映射为 demand.invalidImage', async () => {
+  const { db } = fixture()
+  vi.mocked(ipcMain.handle).mockClear()
+  const service = registerDemandsIpc(db)
+  const handler = new Map(vi.mocked(ipcMain.handle).mock.calls).get(M3_CHANNELS.create)!
+  const invalidMime = await handler({} as Electron.IpcMainInvokeEvent, {
+    projectId: 'p', requirement: 'bad', images: [{ mime: 'image/svg+xml', dataBase64: 'YQ==' }],
+  })
+  const tooMany = await handler({} as Electron.IpcMainInvokeEvent, {
+    projectId: 'p', requirement: 'bad', images: Array.from({ length: 5 }, () => ({ mime: 'image/png', dataBase64: 'YQ==' })),
+  })
+  expect(invalidMime).toEqual({ ok: false, error: { code: 'demand.invalidImage' } })
+  expect(tooMany).toEqual({ ok: false, error: { code: 'demand.invalidImage' } })
+  await service.shutdown()
+})
+
+it('快捷键规范化、精确匹配并在设置中默认、更新、关闭和持久化', () => {
+  expect(DEFAULT_SUBMIT_SHORTCUT).toBe('Ctrl+Enter')
+  expect(normalizeShortcut(' shift + CTRL + enter ')).toBe('Ctrl+Shift+Enter')
+  expect(normalizeShortcut('Meta+Enter')).toBeNull()
+  expect(normalizeShortcut('Ctrl+Control+Enter')).toBeNull()
+  expect(normalizeShortcut('Ctrl+KeyA')).toBeNull()
+  expect(matchesShortcut({ key: 'Enter', ctrlKey: true, altKey: false, shiftKey: false, metaKey: false }, 'Ctrl+Enter')).toBe(true)
+  expect(matchesShortcut({ key: 'Enter', ctrlKey: true, altKey: false, shiftKey: true, metaKey: false }, 'Ctrl+Enter')).toBe(false)
+  expect(matchesShortcut({ key: 'Enter', ctrlKey: false, altKey: false, shiftKey: false, metaKey: false }, '')).toBe(false)
+
+  fixture()
+  const settings = new SettingsService()
+  settings.load()
+  expect(settings.snapshot().shortcuts.submitDemand).toBe(DEFAULT_SUBMIT_SHORTCUT)
+  settings.update({ shortcuts: { submitDemand: 'Alt+Enter' } })
+  expect(settings.snapshot().shortcuts.submitDemand).toBe('Alt+Enter')
+  settings.update({ shortcuts: { submitDemand: '' } })
+  expect(settings.snapshot().shortcuts.submitDemand).toBe('')
+  for (const submitDemand of ['Enter', 'Meta+Enter', 'Ctrl+Space', 'Ctrl+Alt+Enter+X']) {
+    expect(() => settings.update({ shortcuts: { submitDemand } })).toThrow()
+  }
+  const restored = new SettingsService()
+  restored.load()
+  expect(restored.snapshot().shortcuts.submitDemand).toBe('')
+})
+
 it('余额阈值默认 20，关闭、部分更新和重新加载保持一致，越界时不改写', () => {
   fixture()
   const settings = new SettingsService()
   settings.load()
   expect(settings.snapshot().balance.warnThreshold).toBe(20)
+  expect(settings.snapshot().shortcuts.submitDemand).toBe(DEFAULT_SUBMIT_SHORTCUT)
   settings.update({ balance: { warnThreshold: 1e9 } })
   expect(settings.snapshot().balance.warnThreshold).toBe(1e9)
   settings.update({ balance: { warnThreshold: 0 } })
@@ -247,7 +480,8 @@ it('余额阈值默认 20，关闭、部分更新和重新加载保持一致，�
   for (const warnThreshold of [-1, 1e9 + 1, NaN]) expect(() => settings.update({ balance: { warnThreshold } })).toThrow()
   const restored = new SettingsService()
   restored.load()
-  expect(restored.snapshot()).toMatchObject({ balance: { warnThreshold: 0 }, settings: { language: 'zh-CN' } })
+  expect(restored.snapshot()).toMatchObject({ balance: { warnThreshold: 0 }, settings: { language: 'zh-CN' },
+    shortcuts: { submitDemand: DEFAULT_SUBMIT_SHORTCUT } })
 })
 
 it('preload 四通道经 IPC 往返，校验错误与底层异常仅返回契约错误码', async () => {

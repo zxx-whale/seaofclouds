@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import { RefreshCw, Wallet } from 'lucide-react';
 import { formatDateTime } from '../../../../shared/i18n/format';
-import { Button, EmptyState, ErrorNotice } from '../../components/ui';
+import { Button, EmptyState, ErrorNotice } from '../ui';
 import { useT } from '../../i18n/I18nProvider';
 import { formatBalance, isBalanceLow } from '../../lib/billing';
 import { useBillingStore } from '../../stores/billingStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 
-export function BalancePage() {
+export function BalanceSection() {
   const { t, locale } = useT();
   const balance = useBillingStore((s) => s.balance);
   const balanceLoading = useBillingStore((s) => s.balanceLoading);
@@ -23,8 +23,9 @@ export function BalancePage() {
   const showInitialLoading = balanceLoading && !balance;
 
   return (
-    <section className="balance-page" aria-label={t('nav.balance')}>
-      <div className="page-toolbar balance-toolbar">
+    <section className="section-card balance-page" aria-label={t('nav.balance')}>
+      <div className="section-card-header">
+        <h2 className="section-card-title">{t('nav.balance')}</h2>
         <div className="page-toolbar-actions">
           <Button
             variant="secondary"
@@ -63,6 +64,7 @@ export function BalancePage() {
         <ul className="balance-list">
           {items.map((item) => {
             const low = isBalanceLow(item, threshold);
+            const used = item.used;
             return (
               <li key={item.providerId} className="balance-item">
                 <div className="balance-item-head">
@@ -77,6 +79,11 @@ export function BalancePage() {
                     </span>
                   ) : null}
                 </div>
+                {item.status === 'ok' && used !== undefined && used !== null ? (
+                  <span className="balance-used">
+                    {t('balance.used', { amount: formatBalance(used, item.currency) })}
+                  </span>
+                ) : null}
                 {item.status === 'ok' && low ? (
                   <span className="balance-low">
                     {t('balance.low', { threshold: formatBalance(threshold, item.currency) })}

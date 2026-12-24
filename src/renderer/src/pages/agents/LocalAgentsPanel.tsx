@@ -347,10 +347,11 @@ export function LocalAgentsPanel() {
             const testing = testingId === agent.id;
             const roles = normalizeRoles(agent.roles ?? []);
             return (
-              <li key={agent.id} className="data-row">
+              <li key={agent.id} className="data-row agent-row">
                 <div className="data-row-main">
                   <div className="data-row-title-line">
                     <span className="data-row-title">{agent.name}</span>
+                    {renderStatus(agent)}
                     {showKind ? <span className="tag">{kindLabel}</span> : null}
                     {roles.map((role) => (
                       <span key={role} className="tag tag--role">
@@ -361,7 +362,6 @@ export function LocalAgentsPanel() {
                       <span className="tag tag--accent">{t('agents.defaultBadge')}</span>
                     ) : null}
                   </div>
-                  <div className="agent-status-line">{renderStatus(agent)}</div>
                 </div>
                 <div className="data-row-actions">
                   <div className="switch-field">
@@ -377,7 +377,7 @@ export function LocalAgentsPanel() {
                     size="sm"
                     variant="secondary"
                     onClick={() => void handleTest(agent)}
-                    disabled={testing || busy}
+                    disabled={testing || busy || !agent.enabled}
                   >
                     {testing ? t('agents.test.running') : t('agents.test.button')}
                   </Button>

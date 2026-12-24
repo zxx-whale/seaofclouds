@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, relative, resolve, sep, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { AgentDto, DemandDto, DemandInput, LogOptions, PermissionDto, PlanDto } from '../../shared/types'
+import type { AgentDto, DemandAttachmentData, DemandDto, DemandImageInput, DemandInput, LogOptions, PermissionDto, PlanDto } from '../../shared/types'
 import { hasRole, pickPlanner, pickVerifier } from '../../shared/agentRoles'
 import { estimateTokens } from '../../shared/tokens'
 import type { DemandPhase } from './prompts'
@@ -15,6 +16,58 @@ import { PermissionBroker } from './permissionBroker'
 import { isReadableDirectory } from './projectService'
 import { logPath, readLogs } from './demandLog'
 import { head, rollback } from './gitService'
+
+const imageTypes = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif',
+} as const
+const maxImageBytes = 8 * 1024 * 1024
+const maxTotalImageBytes = 24 * 1024 * 1024
+
+type PreparedImage = { name: string; mime: keyof typeof imageTypes; extension: string; data: Buffer }
+
+function invalidImage(): never { throw new DemandError('demand.invalidImage') }
+
+/** 在任何文件写入前完成图片数量、MIME、Base64 与体积校验。 */
+function prepareImages(images: DemandImageInput[] | undefined): PreparedImage[] {
+  if (images === undefined) return []
+  if (!Array.isArray(images) || images.length > 4) invalidImage()
+  let total = 0
+  return images.map((image, index) => {
+    if (!image || !Object.prototype.hasOwnProperty.call(imageTypes, image.mime) || typeof image.dataBase64 !== 'string') invalidImage()
+    const encoded = image.dataBase64
+    const maxEncodedLength = 4 * Math.ceil(maxImageBytes / 3)
+    if (!encoded || encoded.length > maxEncodedLength
+      || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) invalidImage()
+    const data = Buffer.from(encoded, 'base64')
+    if (!data.length || data.length > maxImageBytes || data.toString('base64') !== encoded) invalidImage()
+    total += data.length
+    if (total > maxTotalImageBytes) invalidImage()
+    const name = basename((typeof image.name === 'string' ? image.name : '').replace(/\\/g, '/'))
+      .replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 255)
+    const extension = imageTypes[image.mime as keyof typeof imageTypes]
+    return { name: name || `screenshot-${index + 1}.${extension}`, mime: image.mime as keyof typeof imageTypes, extension, data }
+  })
+}
+
+/** 只允许附件目录下的一层需求目录中的普通文件，拒绝符号链接和路径越界。 */
+function safeAttachmentPath(dataDir: string, candidate: string): string | null {
+  if (typeof candidate !== 'string' || !candidate) return null
+  const root = resolve(dataDir, 'attachments')
+  const target = resolve(candidate)
+  const relativeFile = relative(root, target)
+  if (!relativeFile || relativeFile.startsWith('..') || isAbsolute(relativeFile)) return null
+  const folder = dirname(target)
+  const relativeFolder = relative(root, folder)
+  if (!relativeFolder || relativeFolder.startsWith('..') || isAbsolute(relativeFolder) || relativeFolder.includes(sep)) return null
+  try {
+    const rootStat = lstatSync(root)
+    const folderStat = lstatSync(folder)
+    const fileStat = lstatSync(target)
+    if (rootStat.isSymbolicLink() || !rootStat.isDirectory() || folderStat.isSymbolicLink() || !folderStat.isDirectory()
+      || fileStat.isSymbolicLink() || !fileStat.isFile() || fileStat.size > maxImageBytes) return null
+    return target
+  } catch { return null }
+}
 
 function checkAgent(agent: AgentDto) {
   if (!agent.enabled || !isExecutable(agent.executablePath)) throw new DemandError('demand.agentUnavailable')
@@ -37,8 +90,8 @@ export class DemandService {
   }
 
   /** 入队和真正启动前均检查，防止等待期间路径失效、Agent 被禁用或权限被撤回。 */
-  private context(d: { projectId: string; agentId?: string; projectPath?: string }, phase: DemandPhase, plan?: PlanDto | null) {
-    const { projectId, agentId, projectPath: expectedPath } = d
+  private context(d: { id?: string; projectId: string; agentId?: string; projectPath?: string }, phase: DemandPhase, plan?: PlanDto | null) {
+    const { id, projectId, agentId, projectPath: expectedPath } = d
     const project = this.db.prepare(`SELECT name,path,default_agent_id,description,tech_stack,ignore_dirs_json
       FROM projects WHERE id=? AND deleted_at IS NULL`).get(projectId) as {
         name: string; path: string; default_agent_id: string | null; description: string; tech_stack: string; ignore_dirs_json: string
@@ -62,11 +115,36 @@ export class DemandService {
     if (!verifier) throw new DemandError('demand.roleMissing', { role: 'verify' })
     const agent = phase === 'plan' ? planner : phase === 'execute' ? executor : verifier
     if (agent !== executor) checkAgent(agent)
-    return { project, executor, agent, description: project.description, techStack: project.tech_stack, ignoreDirs: JSON.parse(project.ignore_dirs_json) as string[] }
+    return { project, executor, agent, description: project.description, techStack: project.tech_stack,
+      ignoreDirs: JSON.parse(project.ignore_dirs_json) as string[], images: id ? this.imagePaths(id) : [] }
   }
 
   list() { return this.store.list() }
   get(id: string) { return this.store.detail(id) }
+  getAttachment(id: string): DemandAttachmentData {
+    const row = this.db.prepare('SELECT name,mime,size,path FROM demand_attachments WHERE id=?').get(id) as
+      { name: string; mime: string; size: number; path: string } | undefined
+    if (!row || !Object.prototype.hasOwnProperty.call(imageTypes, row.mime) || row.size < 1 || row.size > maxImageBytes) {
+      throw new DemandError('demand.attachmentNotFound')
+    }
+    const path = safeAttachmentPath(this.config.dataDir, row.path)
+    if (!path) throw new DemandError('demand.attachmentNotFound')
+    try {
+      const data = readFileSync(path)
+      if (data.length !== row.size) throw new Error()
+      return { dataUrl: `data:${row.mime};base64,${data.toString('base64')}`, name: row.name, mime: row.mime }
+    } catch { throw new DemandError('demand.attachmentNotFound') }
+  }
+
+  private imagePaths(demandId: string): string[] {
+    const rows = this.db.prepare('SELECT path FROM demand_attachments WHERE demand_id=? ORDER BY created_at,rowid')
+      .all(demandId) as { path: string }[]
+    return rows.map(row => {
+      const path = safeAttachmentPath(this.config.dataDir, row.path)
+      if (!path) throw new DemandError('demand.attachmentNotFound')
+      return path
+    })
+  }
   getDiff(id: string) {
     this.store.demand(id)
     return this.store.diff(id) ?? { isGit: false, patch: '', files: [] }
@@ -82,17 +160,49 @@ export class DemandService {
   create(input: DemandInput) {
     if (!input.projectId.trim()) throw new DemandError('demand.projectRequired')
     if (!input.requirement.trim()) throw new DemandError('demand.requirementRequired')
+    const images = prepareImages(input.images)
     const { project, executor } = this.context(input, 'plan')
     const difficulty = input.difficulty ?? 'medium'
     const title = Array.from(input.requirement.trim().split(/[\r\n]/)[0]).slice(0, 60).join('')
     const id = randomUUID()
     const state = initialState()
     const now = new Date().toISOString()
-    this.db.prepare(`INSERT INTO demands(id,project_id,project_name,project_path,agent_id,agent_name,title,requirement,
-      difficulty,estimated_tokens,status,stage,ui_locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .run(id, input.projectId, project.name, project.path, executor.id, executor.name, title, input.requirement,
-        difficulty, estimateTokens(difficulty, input.requirement),
-        state.status, state.stage, this.config.locale(), now, now)
+    const written: string[] = []
+    let demandDir: string | undefined
+    try {
+      this.db.transaction(() => {
+        this.db.prepare(`INSERT INTO demands(id,project_id,project_name,project_path,agent_id,agent_name,title,requirement,
+          difficulty,estimated_tokens,status,stage,ui_locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          .run(id, input.projectId, project.name, project.path, executor.id, executor.name, title, input.requirement,
+            difficulty, estimateTokens(difficulty, input.requirement), state.status, state.stage, this.config.locale(), now, now)
+        if (!images.length) return
+
+        const attachmentRoot = resolve(this.config.dataDir, 'attachments')
+        mkdirSync(attachmentRoot, { recursive: true, mode: 0o700 })
+        const rootStat = lstatSync(attachmentRoot)
+        if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) throw new Error('Invalid attachment directory')
+        demandDir = join(attachmentRoot, id)
+        mkdirSync(demandDir, { mode: 0o700 })
+        const folderStat = lstatSync(demandDir)
+        if (folderStat.isSymbolicLink() || !folderStat.isDirectory()) throw new Error('Invalid attachment directory')
+
+        const insert = this.db.prepare(`INSERT INTO demand_attachments(id,demand_id,name,mime,size,path,created_at)
+          VALUES(?,?,?,?,?,?,?)`)
+        images.forEach((image, index) => {
+          const attachmentId = randomUUID()
+          const path = join(demandDir!, attachmentId + '.' + image.extension)
+          const file = openSync(path, 'wx', 0o600)
+          written.push(path)
+          try { writeFileSync(file, image.data) } finally { closeSync(file) }
+          insert.run(attachmentId, id, image.name || `screenshot-${index + 1}.${image.extension}`,
+            image.mime, image.data.length, path, now)
+        })
+      })()
+    } catch (error) {
+      for (const path of written) { try { unlinkSync(path) } catch { /* 清理失败不覆盖原始失败 */ } }
+      if (demandDir) { try { rmdirSync(demandDir) } catch { /* 仅移除已空的本次需求目录 */ } }
+      throw error
+    }
     return this.schedule(id)
   }
 

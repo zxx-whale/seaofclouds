@@ -96,6 +96,26 @@ export function providerModelsOf(provider: ProviderDto): string[] {
 export type ResolvedLocale = SettingsSnapshot['resolvedLocale'];
 export type ResolvedTheme = SettingsSnapshot['resolvedTheme'];
 
+export interface DemandImageDto {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  createdAt: string;
+}
+
+export interface DemandImageInput {
+  name?: string;
+  mime: string;
+  dataBase64: string;
+}
+
+export interface DemandAttachmentDto {
+  dataUrl: string;
+  name: string;
+  mime: string;
+}
+
 // M3 DTO shapes mirror docs/.m3-contract.md §4. Kept locally so the renderer
 // compiles while the main/preload changes land in parallel.
 export interface DemandDto {
@@ -107,6 +127,7 @@ export interface DemandDto {
   agentName: string | null;
   title: string;
   requirement: string;
+  images?: DemandImageDto[];
   status: DemandStatus;
   stage: string | null;
   planRejectCount: number;
@@ -238,6 +259,7 @@ export interface CreateDemandInput {
   agentId?: string;
   requirement: string;
   difficulty?: DemandDifficulty;
+  images?: DemandImageInput[];
 }
 
 export type DemandLogOptions = { beforeSeq?: number; limit?: number };
@@ -260,6 +282,7 @@ type DemandsSection = {
   getLogs(attemptId: string, opts?: DemandLogOptions): Promise<ApiResult<LogLine[]>>;
   getDiff(demandId: string): Promise<ApiResult<DiffDto>>;
   rollback(demandId: string): Promise<ApiResult<DemandDto>>;
+  getAttachment?(id: string): Promise<ApiResult<DemandAttachmentDto>>;
 };
 
 type PermissionsSection = {
@@ -350,6 +373,8 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'demand.retryLimit': 'errors.demand.retryLimit',
   'demand.rollbackUnsupported': 'errors.demand.rollbackUnsupported',
   'demand.rollbackFailed': 'errors.demand.rollbackFailed',
+  'demand.invalidImage': 'errors.demand.invalidImage',
+  'demand.attachmentNotFound': 'errors.demand.attachmentNotFound',
   'permission.notFound': 'errors.permission.notFound',
   'demand.planGenFailed': 'errors.demand.planGenFailed',
   'demand.roleMissing': 'errors.demand.roleMissing',
@@ -598,6 +623,16 @@ export async function fetchProviderModels(
   return unwrapResult(await getSection('providers').fetchModels(input));
 }
 
+export async function setProviderEnabled(id: string, enabled: boolean): Promise<ProviderDto> {
+  const section = getSection('providers') as Bridge['providers'] & {
+    setEnabled?: (id: string, enabled: boolean) => Promise<ApiResult<ProviderDto>>;
+  };
+  if (typeof section.setEnabled !== 'function') {
+    throw new Error('window.api.providers.setEnabled is not available');
+  }
+  return unwrapResult(await section.setEnabled(id, enabled));
+}
+
 export async function getProviderEnvAvailable(
   keys: string[],
 ): Promise<Record<string, boolean>> {
@@ -679,6 +714,14 @@ export async function getDemandDiff(demandId: string): Promise<DiffDto> {
 
 export async function rollbackDemand(demandId: string): Promise<DemandDto> {
   return unwrapResult(await getDemandsSection().rollback(demandId));
+}
+
+export async function getDemandAttachment(id: string): Promise<DemandAttachmentDto> {
+  const section = getDemandsSection();
+  if (typeof section.getAttachment !== 'function') {
+    throw new Error('window.api.demands.getAttachment is not available');
+  }
+  return unwrapResult(await section.getAttachment(id));
 }
 
 export async function respondPermission(

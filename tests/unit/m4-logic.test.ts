@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite'
 import type Database from 'better-sqlite3'
 import { app, dialog, ipcMain, Notification } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialMigrationSql, m3MigrationSql, m4MigrationSql } from '../../src/main/db/migrationSql'
+import { initialMigrationSql, m3MigrationSql, m4MigrationSql, m6MigrationSql } from '../../src/main/db/migrationSql'
 import { registerAppIpc } from '../../src/main/ipc/app'
 import { registerDemandsIpc } from '../../src/main/ipc/demands'
 import { registerSettingsIpc } from '../../src/main/ipc/settings'
@@ -70,6 +70,7 @@ function fixture() {
     INSERT INTO demands(id,project_name,project_path,agent_name,title,requirement,status,created_at,updated_at)
     VALUES('d','private-name','private-path','','private-title','private-text','PENDING','','');`)
   db.exec(m4MigrationSql)
+  db.exec(m6MigrationSql)
   return db as unknown as Database.Database
 }
 
@@ -143,6 +144,7 @@ it('旧配置补默认值，部分更新保留同组设置，并广播、同步�
   settingsService.load()
   expect(settingsService.snapshot()).toEqual({
     balance: { warnThreshold: 20 },
+    shortcuts: { submitDemand: 'Ctrl+Enter' },
     settings: { language: 'zh-CN', theme: 'light', fontSize: 'large' },
     resolvedLocale: 'zh-CN', resolvedTheme: 'light', appVersion: '1.2.3', onboardingDone: false,
     runtime: { agentConcurrency: 3, closeToTray: true, autoStart: false, logLevel: 'info' },

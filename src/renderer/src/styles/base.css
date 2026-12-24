@@ -1233,12 +1233,22 @@ ul {
   color: var(--text-muted);
 }
 
-.agent-status-line {
+.field-with-action {
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: flex-end;
+  gap: 8px;
   min-width: 0;
+}
+
+.field-with-action .field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.field-with-action .btn {
+  flex: 0 0 auto;
+  height: 36px;
+  min-height: 36px;
 }
 
 .form-grid {
@@ -1592,13 +1602,6 @@ ul {
   background: var(--bg-surface-2);
 }
 
-.advanced-test {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-}
-
 /* ---------- Accessibility & input modality ---------- */
 
 @media (pointer: coarse) {
@@ -1738,14 +1741,214 @@ ul {
   resize: vertical;
 }
 
-.workflow-keyhint {
+.agent-row {
+  padding: 8px 12px;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.agent-row .data-row-title-line {
+  gap: 6px;
+}
+
+.agent-row .data-row-main {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.agent-row .data-row-actions {
+  flex-wrap: nowrap;
+}
+
+@media (max-width: 720px) {
+  .agent-row .data-row-actions {
+    flex-wrap: wrap;
+  }
+}
+
+.workflow-submit-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.workflow-attachments {
+  flex: 1 1 240px;
+  min-width: 0;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.workflow-paste-hint {
+  display: inline-flex;
+  align-items: center;
   gap: 6px;
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   color: var(--text-muted);
+}
+
+.image-thumb-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.image-thumb-item {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.image-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-lg);
+  background: var(--bg-surface-2);
+  color: var(--text-muted);
+  transition: border-color var(--dur-fast) ease;
+}
+
+.image-thumb:hover:not(:disabled) {
+  border-color: var(--border-strong);
+}
+
+.image-thumb:disabled {
+  cursor: default;
+}
+
+.image-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.image-thumb-failed {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.image-thumb-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--bg-surface-1);
+  color: var(--text-secondary);
+  transition:
+    color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+.image-thumb-remove:hover {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.demand-images {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.demand-images-title {
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  line-height: var(--lh-caption);
+  color: var(--text-secondary);
+}
+
+.demand-card-requirement {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dialog-content--image {
+  width: min(920px, calc(100vw - 48px));
+}
+
+.image-lightbox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.image-lightbox-img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100vh - 220px);
+  object-fit: contain;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+}
+
+.image-lightbox-caption {
+  max-width: 100%;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.shortcut-recorder {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shortcut-recorder-input {
+  width: 190px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.shortcut-recorder-input--recording {
+  border-color: var(--focus-ring);
+}
+
+.balance-used {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-page .page-toolbar-actions,
+.balance-page .page-toolbar-actions {
+  flex-wrap: wrap;
+}
+
+.workflow-form .section-card-title,
+.workflow-active .section-card-title {
+  margin-bottom: 16px;
 }
 
 .workflow-active {

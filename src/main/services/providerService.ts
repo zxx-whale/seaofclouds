@@ -79,6 +79,16 @@ export class ProviderService {
     return { id }
   }
 
+  /** 更新提供商启用状态并返回最新 DTO，未知 ID 按契约返回 provider.notFound。 */
+  setEnabled(id: string, enabled: boolean): ProviderDto {
+    const result = this.db.prepare('UPDATE providers SET enabled=?,updated_at=? WHERE id=?')
+      .run(Number(enabled), new Date().toISOString(), id)
+    if (!result.changes) throw Object.assign(new Error('provider not found'), { code: 'provider.notFound' })
+    const row = this.db.prepare('SELECT * FROM providers WHERE id=?').get(id) as ProviderRow | undefined
+    if (!row) throw Object.assign(new Error('provider not found'), { code: 'provider.notFound' })
+    return this.toDto(row)
+  }
+
   private async models(input: ProviderTestInput): Promise<string[]> {
     if (input.providerId && !this.db.prepare('SELECT id FROM providers WHERE id=?').get(input.providerId)) {
       throw Object.assign(new Error('provider not found'), { code: 'provider.notFound' })

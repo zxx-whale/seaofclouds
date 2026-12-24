@@ -5,7 +5,7 @@ import type {
 } from '../shared/types'
 import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 
-import type { DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
+import type { DemandAttachmentData, DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 export interface SeaOfCloudsApi {
   usage: {
     summary(days: number): Promise<ApiResult<UsageSummaryDto>>
@@ -36,6 +36,7 @@ export interface SeaOfCloudsApi {
     create(input: DemandInput): Promise<ApiResult<DemandDto>>
     list(): Promise<ApiResult<DemandDto[]>>
     get(id: string): Promise<ApiResult<DemandDetail>>
+    getAttachment(id: string): Promise<ApiResult<DemandAttachmentData>>
     approvePlan(id: string): Promise<ApiResult<DemandDto>>
     rejectPlan(id: string, reason: string): Promise<ApiResult<DemandDto>>
     abort(id: string): Promise<ApiResult<DemandDto>>
@@ -83,6 +84,7 @@ export interface SeaOfCloudsApi {
   providers: {
     list(): Promise<ApiResult<ProviderDto[]>>
     save(input: ProviderInput): Promise<ApiResult<ProviderDto>>
+    setEnabled(id: string, enabled: boolean): Promise<ApiResult<ProviderDto>>
     remove(id: string): Promise<ApiResult<{ id: string }>>
     test(input: ProviderTestInput): Promise<ApiResult<ProviderTestResult>>
     fetchModels(input: ProviderTestInput): Promise<ApiResult<string[]>>

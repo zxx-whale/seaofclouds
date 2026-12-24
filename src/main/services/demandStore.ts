@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import type Database from 'better-sqlite3'
-import type { AcceptanceReportDto, AttemptDto, DemandDto, DemandDetail, DiffDto, FileChangeDto, OutputLocale, PlanDto } from '../../shared/types'
+import type { AcceptanceReportDto, AttemptDto, DemandDto, DemandDetail, DemandImageDto, DiffDto, FileChangeDto, OutputLocale, PlanDto } from '../../shared/types'
 import { queueAhead } from './queue'
 import { DemandError, transition, type DemandEvent } from './demandMachine'
 import type { parsePlan } from './planParser'
@@ -19,15 +19,34 @@ export type Event = Exclude<DemandEvent, 'cancelQueued'>
 export class DemandStore {
   constructor(readonly db: Database.Database) {}
 
+  /** 批量加载附件元信息，避免列表每个需求单独发起一次查询。 */
+  private withImages(rows: DemandDto[]): DemandDto[] {
+    if (!rows.length) return []
+    const placeholders = rows.map(() => '?').join(',')
+    const attachments = this.db.prepare(`SELECT id,demand_id demandId,name,mime,size,created_at createdAt
+      FROM demand_attachments WHERE demand_id IN (${placeholders}) ORDER BY created_at,rowid`)
+      .all(...rows.map(row => row.id)) as (DemandImageDto & { demandId: string })[]
+    const byDemand = new Map<string, DemandImageDto[]>()
+    for (const attachment of attachments) {
+      const { demandId, ...image } = attachment
+      const images = byDemand.get(demandId) ?? []
+      images.push(image)
+      byDemand.set(demandId, images)
+    }
+    return rows.map(row => ({ ...row, images: byDemand.get(row.id) ?? [] }))
+  }
+
   list() {
     const rows = this.db.prepare('SELECT ' + columns + ' FROM demands ORDER BY created_at,rowid').all() as DemandDto[]
-    const positions = queueAhead(rows)
-    return rows.map(d => ({ ...d, queueAhead: positions.get(d.id) ?? null })).reverse()
+    const withImages = this.withImages(rows)
+    const positions = queueAhead(withImages)
+    return withImages.map(d => ({ ...d, queueAhead: positions.get(d.id) ?? null })).reverse()
   }
 
   demand(id: string) {
-    const row = this.db.prepare('SELECT ' + columns + ' FROM demands WHERE id=?').get(id) as DemandDto | undefined
-    if (!row) throw new DemandError('demand.notFound')
+    const found = this.db.prepare('SELECT ' + columns + ' FROM demands WHERE id=?').get(id) as DemandDto | undefined
+    if (!found) throw new DemandError('demand.notFound')
+    const row = this.withImages([found])[0]
     row.queueAhead = row.stage === 'QUEUED' ? this.list().find(d => d.id === id)!.queueAhead : null
     return row
   }
