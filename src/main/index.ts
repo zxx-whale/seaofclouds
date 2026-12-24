@@ -6,6 +6,7 @@ import { registerProjectsIpc } from './ipc/projects'
 import { registerAgentsIpc } from './ipc/agents'
 import { registerProvidersIpc } from './ipc/providers'
 import { registerDemandsIpc } from './ipc/demands'
+import { registerAutomationIpc } from './ipc/automation'
 import { AgentRegistry } from './services/agentRegistry'
 import { i18nService } from './services/i18nService'
 import { settingsService } from './services/settingsService'
@@ -16,6 +17,7 @@ const isSmoke = process.env.SMOKE === '1' || process.argv.includes('--smoke')
 let database: ReturnType<typeof openDatabase> | null = null
 let trayCreated = false
 let demands: ReturnType<typeof registerDemandsIpc> | undefined
+let automation: ReturnType<typeof registerAutomationIpc> | undefined
 let shuttingDown = false
 
 const gotLock = app.requestSingleInstanceLock()
@@ -38,13 +40,19 @@ if (!gotLock) {
     nativeTheme.themeSource = settings.theme
     const window = createMainWindow(isSmoke)
     applyWindowTheme(settingsService.snapshot().resolvedTheme)
-    createTray(() => { setQuitting(true); app.quit() })
+    const quit = () => { setQuitting(true); app.quit() }
+    const refreshTray = () => rebuildTrayMenu(quit, scheduler)
+    automation = registerAutomationIpc(database, refreshTray)
+    const { scheduler, flows } = automation
+    flows.recover()
+    window.webContents.once('did-finish-load', () => { if (!shuttingDown) scheduler.start() })
+    createTray(quit, scheduler)
     trayCreated = true
     registerSettingsIpc((snapshot) => {
       nativeTheme.themeSource = snapshot.settings.theme
       applyWindowTheme(snapshot.resolvedTheme)
       updateWindowTitle()
-      rebuildTrayMenu(() => { setQuitting(true); app.quit() })
+      refreshTray()
     })
     registerAppIpc(database)
     registerProjectsIpc(database)
@@ -111,12 +119,13 @@ if (!gotLock) {
 
   app.on('before-quit', event => {
     setQuitting(true)
-    if (demands) {
+    if (demands || automation) {
       event.preventDefault()
       if (!shuttingDown) {
         shuttingDown = true
-        void demands.shutdown().finally(() => {
+        void Promise.allSettled([demands?.shutdown(), automation?.scheduler.stop(), automation?.flows.stop()]).finally(() => {
           demands = undefined
+          automation = undefined
           app.quit()
         })
       }

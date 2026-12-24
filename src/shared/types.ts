@@ -55,6 +55,17 @@ export interface ProviderPreset {
 }
 
 export type AppErrorCode =
+  | 'automation.invalidInput'
+  | 'automation.invalidRule'
+  | 'automation.notFound'
+  | 'automation.invalidState'
+  | 'automation.projectNotFound'
+  | 'automation.agentUnavailable'
+  | 'automation.agentUnsupported'
+  | 'automation.outputDirInvalid'
+  | 'automation.cliFailed'
+  | 'automation.appCrash'
+  | 'automation.skipped'
   | 'demand.projectRequired' | 'demand.requirementRequired'
   | 'demand.rejectReasonRequired' | 'demand.denyReasonRequired'
   | 'demand.notFound' | 'demand.invalidState' | 'demand.pathMissing'
@@ -296,3 +307,61 @@ export interface PermissionDto {
   expiresAt: string
 }
 export interface PermissionResult { id: string; status: Exclude<PermissionDto['status'], 'PENDING'> }
+
+export type ScheduleKind = 'daily' | 'weekly' | 'monthly' | 'cron'
+export interface ScheduleRule {
+  kind: ScheduleKind
+  time?: string          // 'HH:mm' 24h，daily/weekly/monthly 必填
+  weekdays?: number[]    // 0=周日..6=周六，weekly 必填非空去重
+  dayOfMonth?: number    // 1..31，monthly 必填
+  cron?: string          // 5 段 minute hour day month weekday，cron 必填
+}
+export interface ScheduledJobDto {
+  id: string; name: string; projectId: string; projectName: string; agentId: string; agentName: string
+  requirement: string; rule: ScheduleRule; cronExpr: string; outputDir: string
+  outputLocale: OutputLocale; enabled: boolean; nextRunAt: string | null; running: boolean
+  createdAt: string; updatedAt: string
+}
+export interface ScheduledJobInput {
+  id?: string; name: string; projectId: string; agentId: string; requirement: string
+  rule: ScheduleRule; outputDir: string; outputLocale?: OutputLocale; enabled?: boolean
+}
+export type JobRunTrigger = 'SCHEDULE' | 'MISSED'
+export type JobRunStatus = 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED'
+export interface JobRunDto {
+  id: string; jobId: string; jobName: string; trigger: JobRunTrigger; status: JobRunStatus
+  startedAt: string; endedAt: string | null; durationMs: number | null
+  outputPath: string | null; errorCode: string | null; errorDetail: string | null
+}
+export interface MissedInfo { count: number; jobs: { id: string; name: string }[] }
+export interface FlowStepDto { id: string; title: string; instruction: string; needConfirm: boolean }
+export interface FlowTemplateDto {
+  id: string; name: string; description: string; projectId: string; projectName: string
+  agentId: string; agentName: string; outputDir: string; outputLocale: OutputLocale
+  steps: FlowStepDto[]; createdAt: string; updatedAt: string
+}
+export interface FlowTemplateInput {
+  id?: string; name: string; description?: string; projectId: string; agentId: string
+  outputDir?: string; outputLocale?: OutputLocale
+  steps: { id?: string; title: string; instruction: string; needConfirm?: boolean }[]
+}
+export type FlowRunStatus = 'RUNNING' | 'WAITING_CONFIRM' | 'SUCCESS' | 'FAILED' | 'REJECTED' | 'ABORTED'
+export type FlowStepStatus = 'PENDING' | 'WAITING_CONFIRM' | 'RUNNING' | 'SUCCESS' | 'FAILED' | 'REJECTED' | 'SKIPPED'
+export interface FlowStepRunDto {
+  id: string; runId: string; stepIndex: number; stepId: string; title: string; instruction: string
+  needConfirm: boolean; confirmed: boolean; attempt: number; status: FlowStepStatus
+  outputText: string; outputPath: string | null
+  errorCode: string | null; errorDetail: string | null
+  startedAt: string | null; endedAt: string | null; durationMs: number | null
+}
+export interface FlowRunDto {
+  id: string; templateId: string; templateName: string; projectId: string; projectName: string
+  agentId: string; agentName: string; instruction: string; outputDir: string; outputLocale: OutputLocale
+  status: FlowRunStatus; currentStepIndex: number; outputPath: string | null
+  errorCode: string | null; errorDetail: string | null
+  startedAt: string; endedAt: string | null; durationMs: number | null
+  steps: FlowStepRunDto[]
+}
+export interface FlowRunInput { templateId: string; instruction: string; outputDir: string }
+export interface AutomationStatus { pausedAll: boolean; activeJobIds: string[] }
+export interface AutomationEvent { scope: 'jobs' | 'jobRuns' | 'templates' | 'flows' | 'missed' | 'status'; jobId?: string; runId?: string }

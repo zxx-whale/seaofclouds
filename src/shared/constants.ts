@@ -58,3 +58,13 @@ export const M3_CHANNELS = {
   getLogs: 'demands:getLogs', getDiff: 'demands:getDiff', rollback: 'demands:rollback',
   respond: 'permissions:respond',
 } as const
+
+export const M5_CHANNELS = {
+  jobsList: 'automation:jobs:list', jobSave: 'automation:jobs:save', jobRemove: 'automation:jobs:remove',
+  jobSetEnabled: 'automation:jobs:setEnabled', jobRuns: 'automation:jobs:runs',
+  missedGet: 'automation:missed:get', missedResolve: 'automation:missed:resolve',
+  templatesList: 'automation:templates:list', templateSave: 'automation:templates:save', templateRemove: 'automation:templates:remove',
+  flowRun: 'automation:flows:run', flowList: 'automation:flows:list', flowConfirm: 'automation:flows:confirm', flowResume: 'automation:flows:resume',
+  status: 'automation:status', pauseAll: 'automation:pauseAll',
+} as const
+export const M5_EVENT = 'automation.updated' as const

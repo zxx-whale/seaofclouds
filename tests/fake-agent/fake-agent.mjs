@@ -24,7 +24,16 @@ const finish = value => console.log(JSON.stringify({
 const path = resolve('e2e-note.txt')
 const note = zh ? '云海测试记录' : 'Sea of Clouds test note'
 const marker = note + ' ' + (context.plan?.id ?? '')
-if (phase === '[PHASE=plan]') {
+if (phase === '[PHASE=doc]') {
+  const input = [scenario, context.instruction].join('\n')
+  if (args.includes('--settings') || args[args.indexOf('--tools') + 1] !== 'Read,Glob,Grep') process.exit(8)
+  if (input.includes('[DOC_SLOW]')) await sleep(3000)
+  if (input.includes('[DOC_FAIL]') || (context.instruction?.includes('[DOC_FAIL_ONCE]') && (context.attempt ?? 1) <= 1)) {
+    console.error('fake document failed')
+    process.exit(7)
+  }
+  finish(['# ' + context.title, prompt.split('\n')[0], scenario, context.stepTitle, 'attempt=' + context.attempt].join('\n\n'))
+} else if (phase === '[PHASE=plan]') {
   if (scenario.includes('[bad-plan]') || (scenario.includes('[repair]') && !context.invalidOutput)) finish('invalid plan')
   else finish({
     title: zh ? '写入测试记录' : 'Write a test note',

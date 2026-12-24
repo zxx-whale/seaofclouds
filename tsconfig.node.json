@@ -11,5 +11,5 @@
     "esModuleInterop": true,
     "types": ["node", "vitest/globals"]
   },
-  "include": ["electron.vite.config.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts", "src/shared/**/*.json", "scripts/**/*.ts", "tests/unit/m3-*.test.ts", "tests/unit/m4-*.test.ts"]
+  "include": ["electron.vite.config.ts", "src/main/**/*.ts", "src/preload/**/*.ts", "src/shared/**/*.ts", "src/shared/**/*.json", "scripts/**/*.ts", "tests/unit/m3-*.test.ts", "tests/unit/m4-*.test.ts", "tests/unit/m5-*.test.ts"]
 }

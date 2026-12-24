@@ -1,5 +1,6 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AgentsPage } from '../pages/agents/AgentsPage';
+import { AutomationPage } from '../pages/automation/AutomationPage';
 import { CachePage } from '../pages/cache/CachePage';
 import { DemandsPage } from '../pages/demands/DemandsPage';
 import { OnboardingPage } from '../pages/onboarding/OnboardingPage';
@@ -17,6 +18,7 @@ export function AppRouter() {
           <Route index element={<Navigate to="/workflow" replace />} />
           <Route path="workflow" element={<WorkflowPage />} />
           <Route path="demands" element={<DemandsPage />} />
+          <Route path="automation" element={<AutomationPage />} />
           <Route path="projects" element={<ProjectsPage />} />
           <Route path="agents" element={<AgentsPage />} />
           <Route path="cache" element={<CachePage />} />

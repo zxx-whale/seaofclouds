@@ -1,6 +1,17 @@
 import type { OutputLocale, PlanDto } from '../../shared/types'
 
-export type Phase = 'plan' | 'execute' | 'verify'
+export type DemandPhase = 'plan' | 'execute' | 'verify'
+export type Phase = DemandPhase | 'doc'
+
+export function buildDocPrompt(locale: OutputLocale, context: {
+  requirement: string; title: string; stepTitle?: string; instruction?: string
+  priorOutputs?: { title: string; output: string }[]; attempt: number
+}) {
+  const instruction = locale === 'zh-CN'
+    ? '只读分析项目，禁止写入或运行命令。请用简体中文输出一份 Markdown 文档，不输出 JSON。'
+    : 'Inspect the project read-only. Do not write files or run commands. Output one Markdown document in English. Do not output JSON.'
+  return ['[OUTPUT_LOCALE=' + locale + ']', '[PHASE=doc]', instruction, JSON.stringify(context)].join('\n')
+}
 const instructions = {
   'zh-CN': {
     language: '标题、方案、验收标准及报告使用简体中文。保留用户原文、代码标识符、路径和命令，不要翻译。',
@@ -32,7 +43,7 @@ export interface PromptContext {
 }
 
 /** 指令与输入分开，语言由阶段开始时的快照决定。 */
-export function buildPrompt(phase: Phase, locale: OutputLocale, context: PromptContext) {
+export function buildPrompt(phase: DemandPhase, locale: OutputLocale, context: PromptContext) {
   const t = instructions[locale]
   const lines = ['[OUTPUT_LOCALE=' + locale + ']', '[PHASE=' + phase + ']', t.language, t[phase]]
   if (phase !== 'execute') lines.push(t.format, formats[phase])

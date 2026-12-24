@@ -8,6 +8,7 @@ interface RouteMeta {
 export const ROUTE_META: readonly RouteMeta[] = [
   { path: '/workflow', titleKey: 'nav.requirements' },
   { path: '/demands', titleKey: 'nav.demands' },
+  { path: '/automation', titleKey: 'nav.automation' },
   { path: '/projects', titleKey: 'nav.projects' },
   { path: '/agents', titleKey: 'nav.agents' },
   { path: '/cache', titleKey: 'placeholder.cache.title' },

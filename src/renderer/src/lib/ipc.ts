@@ -9,12 +9,31 @@ import type {
   AgentTestResult,
   ApiResult,
   AppError,
+  AutomationEvent,
+  AutomationStatus,
+  FlowRunDto,
+  FlowRunInput,
+  FlowRunStatus,
+  FlowStepDto,
+  FlowStepRunDto,
+  FlowStepStatus,
+  FlowTemplateDto,
+  FlowTemplateInput,
+  JobRunDto,
+  JobRunStatus,
+  JobRunTrigger,
+  MissedInfo,
+  OutputLocale,
   ProjectDto,
   ProjectPatch,
   ProviderDto,
   ProviderInput,
   ProviderTestInput,
   ProviderTestResult,
+  ScheduleKind,
+  ScheduleRule,
+  ScheduledJobDto,
+  ScheduledJobInput,
 } from '../../../shared/types';
 
 export type { AppSettings, SettingsPatch, SettingsSnapshot };
@@ -26,12 +45,31 @@ export type {
   AgentTestResult,
   ApiResult,
   AppError,
+  AutomationEvent,
+  AutomationStatus,
+  FlowRunDto,
+  FlowRunInput,
+  FlowRunStatus,
+  FlowStepDto,
+  FlowStepRunDto,
+  FlowStepStatus,
+  FlowTemplateDto,
+  FlowTemplateInput,
+  JobRunDto,
+  JobRunStatus,
+  JobRunTrigger,
+  MissedInfo,
+  OutputLocale,
   ProjectDto,
   ProjectPatch,
   ProviderDto,
   ProviderInput,
   ProviderTestInput,
   ProviderTestResult,
+  ScheduleKind,
+  ScheduleRule,
+  ScheduledJobDto,
+  ScheduledJobInput,
 };
 export type ProviderTestInputWithModels = ProviderTestInput & { models?: string[] };
 export type ProviderInputWithModels = ProviderInput & { models?: string[] };
@@ -226,6 +264,30 @@ interface M3Bridge {
   onPermissionRequested?: (cb: (p: PermissionDto) => void) => () => void;
 }
 
+interface AutomationSection {
+  listJobs(): Promise<ApiResult<ScheduledJobDto[]>>;
+  saveJob(input: ScheduledJobInput): Promise<ApiResult<ScheduledJobDto>>;
+  removeJob(id: string): Promise<ApiResult<{ id: string }>>;
+  setJobEnabled(id: string, enabled: boolean): Promise<ApiResult<ScheduledJobDto>>;
+  getJobRuns(jobId: string): Promise<ApiResult<JobRunDto[]>>;
+  getMissed(): Promise<ApiResult<MissedInfo>>;
+  resolveMissed(run: boolean): Promise<ApiResult<{ resolved: true }>>;
+  listTemplates(): Promise<ApiResult<FlowTemplateDto[]>>;
+  saveTemplate(input: FlowTemplateInput): Promise<ApiResult<FlowTemplateDto>>;
+  removeTemplate(id: string): Promise<ApiResult<{ id: string }>>;
+  runFlow(input: FlowRunInput): Promise<ApiResult<FlowRunDto>>;
+  listFlowRuns(): Promise<ApiResult<FlowRunDto[]>>;
+  confirmFlow(runId: string, allow: boolean): Promise<ApiResult<FlowRunDto>>;
+  resumeFlow(runId: string): Promise<ApiResult<FlowRunDto>>;
+  getStatus(): Promise<ApiResult<AutomationStatus>>;
+  pauseAll(paused: boolean): Promise<ApiResult<AutomationStatus>>;
+}
+
+interface M5Bridge {
+  automation?: AutomationSection;
+  onAutomationUpdated?: (cb: (event: AutomationEvent) => void) => () => void;
+}
+
 type Bridge = typeof window.api;
 
 export class ApiError extends Error {
@@ -271,6 +333,21 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'demand.planGenFailed': 'errors.demand.planGenFailed',
   'demand.roleMissing': 'errors.demand.roleMissing',
   'demand.noExecutor': 'errors.demand.noExecutor',
+  'automation.invalidInput': 'errors.automation.invalidInput',
+  'automation.invalidRule': 'errors.automation.invalidRule',
+  'automation.notFound': 'errors.automation.notFound',
+  'automation.invalidState': 'errors.automation.invalidState',
+  'automation.projectNotFound': 'errors.automation.projectNotFound',
+  'automation.agentUnavailable': 'errors.automation.agentUnavailable',
+  'automation.agentUnsupported': 'errors.automation.agentUnsupported',
+  'automation.outputDirInvalid': 'errors.automation.outputDirInvalid',
+  'automation.cliFailed': 'errors.automation.cliFailed',
+  'automation.appCrash': 'errors.automation.appCrash',
+  'automation.skipped': 'errors.automation.skipped',
+  TIMEOUT: 'errors.TIMEOUT',
+  APP_CRASH: 'errors.APP_CRASH',
+  EXEC_FAILED: 'errors.EXEC_FAILED',
+  EXEC_TIMEOUT: 'errors.EXEC_TIMEOUT',
 };
 
 const ROLE_LABEL_KEY: Record<string, MessageKey> = {
@@ -604,4 +681,90 @@ export function onPermissionRequested(cb: (permission: PermissionDto) => void): 
   } catch {
     return () => {};
   }
+}
+
+function getM5(): Partial<M5Bridge> {
+  return getApi() as unknown as Partial<M5Bridge>;
+}
+
+function getAutomationSection(): AutomationSection {
+  const section = getM5().automation;
+  if (!section) throw new Error('window.api.automation is not available');
+  return section;
+}
+
+export function onAutomationUpdated(cb: (event: AutomationEvent) => void): () => void {
+  try {
+    const fn = getM5().onAutomationUpdated;
+    return typeof fn === 'function' ? fn(cb) : () => {};
+  } catch {
+    return () => {};
+  }
+}
+
+export async function listAutomationJobs(): Promise<ScheduledJobDto[]> {
+  return unwrapResult(await getAutomationSection().listJobs());
+}
+
+export async function saveAutomationJob(input: ScheduledJobInput): Promise<ScheduledJobDto> {
+  return unwrapResult(await getAutomationSection().saveJob(input));
+}
+
+export async function removeAutomationJob(id: string): Promise<{ id: string }> {
+  return unwrapResult(await getAutomationSection().removeJob(id));
+}
+
+export async function setAutomationJobEnabled(
+  id: string,
+  enabled: boolean,
+): Promise<ScheduledJobDto> {
+  return unwrapResult(await getAutomationSection().setJobEnabled(id, enabled));
+}
+
+export async function getAutomationJobRuns(jobId: string): Promise<JobRunDto[]> {
+  return unwrapResult(await getAutomationSection().getJobRuns(jobId));
+}
+
+export async function getAutomationMissed(): Promise<MissedInfo> {
+  return unwrapResult(await getAutomationSection().getMissed());
+}
+
+export async function resolveAutomationMissed(run: boolean): Promise<{ resolved: true }> {
+  return unwrapResult(await getAutomationSection().resolveMissed(run));
+}
+
+export async function listFlowTemplates(): Promise<FlowTemplateDto[]> {
+  return unwrapResult(await getAutomationSection().listTemplates());
+}
+
+export async function saveFlowTemplate(input: FlowTemplateInput): Promise<FlowTemplateDto> {
+  return unwrapResult(await getAutomationSection().saveTemplate(input));
+}
+
+export async function removeFlowTemplate(id: string): Promise<{ id: string }> {
+  return unwrapResult(await getAutomationSection().removeTemplate(id));
+}
+
+export async function runAutomationFlow(input: FlowRunInput): Promise<FlowRunDto> {
+  return unwrapResult(await getAutomationSection().runFlow(input));
+}
+
+export async function listFlowRuns(): Promise<FlowRunDto[]> {
+  return unwrapResult(await getAutomationSection().listFlowRuns());
+}
+
+export async function confirmAutomationFlow(runId: string, allow: boolean): Promise<FlowRunDto> {
+  return unwrapResult(await getAutomationSection().confirmFlow(runId, allow));
+}
+
+export async function resumeAutomationFlow(runId: string): Promise<FlowRunDto> {
+  return unwrapResult(await getAutomationSection().resumeFlow(runId));
+}
+
+export async function getAutomationStatus(): Promise<AutomationStatus> {
+  return unwrapResult(await getAutomationSection().getStatus());
+}
+
+export async function pauseAllAutomation(paused: boolean): Promise<AutomationStatus> {
+  return unwrapResult(await getAutomationSection().pauseAll(paused));
 }

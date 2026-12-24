@@ -23,9 +23,11 @@ export function checkAdapter(agent: AgentDto) {
 /** --tools 限制可用工具，执行阶段也不预先放行写入或命令，需由 hook 决策。 */
 export function cliArgs(phase: Phase, settings?: string) {
   const read = 'Read,Glob,Grep'
+  // plan、verify、doc 仅允许读取，只有 execute 可以加载权限 hook。
+  const tools = phase === 'execute' ? read + ',Write,Edit,MultiEdit,NotebookEdit,Bash' : read
   const args = ['--print', '--output-format', 'stream-json', '--verbose', '--no-session-persistence',
     '--strict-mcp-config', '--disallowedTools', 'mcp__*', '--permission-mode', 'dontAsk',
-    '--tools', phase === 'execute' ? read + ',Write,Edit,MultiEdit,NotebookEdit,Bash' : read,
+    '--tools', tools,
     '--allowedTools', read]
   if (phase === 'execute') {
     if (!settings) throw new DemandError('demand.permissionUnsupported')

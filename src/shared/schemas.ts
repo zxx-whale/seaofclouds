@@ -67,6 +67,31 @@ export const defaultAppConfig = appConfigSchema.parse({
 
 export const appNameSchema = z.literal(APP_NAME)
 
+export const automationIdSchema = z.string().trim().min(1)
+const text = z.string().trim().min(1)
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+export const scheduleRuleSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('daily'), time }),
+  z.object({ kind: z.literal('weekly'), time,
+    weekdays: z.array(z.number().int().min(0).max(6)).nonempty().transform(days => [...new Set(days)]) }),
+  z.object({ kind: z.literal('monthly'), time, dayOfMonth: z.number().int().min(1).max(31) }),
+  z.object({ kind: z.literal('cron'), cron: text }),
+])
+const automationBase = z.object({
+  id: automationIdSchema.optional(), name: text, projectId: automationIdSchema, agentId: automationIdSchema,
+  outputLocale: z.enum(['zh-CN', 'en-US']).optional(),
+})
+export const scheduledJobInputSchema = automationBase.extend({
+  requirement: text, rule: scheduleRuleSchema, outputDir: text, enabled: z.boolean().optional(),
+})
+export const flowTemplateInputSchema = automationBase.extend({
+  description: z.string().optional(), outputDir: z.string().trim().optional(),
+  steps: z.array(z.object({
+    id: automationIdSchema.optional(), title: text, instruction: text, needConfirm: z.boolean().optional(),
+  })).min(1),
+})
+export const flowRunInputSchema = z.object({ templateId: automationIdSchema, instruction: z.string(), outputDir: text })
+
 export const projectPatchSchema = z.object({
   name: z.string().trim().min(1).optional(),
   description: z.string().optional(),

@@ -7,6 +7,21 @@ import { settingsService } from './settingsService'
 
 const sent = new Set<string>()
 
+function sendNotification(title: string, body: string) {
+  if (Notification.isSupported()) new Notification({ title, body }).show()
+  else getTray()?.displayBalloon({ title, content: body })
+}
+
+export function notifyFlowConfirm(name: string) {
+  try {
+    const locale = i18nService.getLocale()
+    sendNotification(translate(locale, 'notification.flowConfirm.title'),
+      translate(locale, 'notification.flowConfirm.body', { name }))
+  } catch {
+    console.warn('[notification] Desktop notifications unavailable')
+  }
+}
+
 export function resetNotificationState() {
   sent.clear()
 }
@@ -35,8 +50,7 @@ export function notifyDemandUpdate(prev: DemandDto | null, next: DemandDto) {
     const locale = i18nService.getLocale()
     const title = translate(locale, message.title)
     const body = translate(locale, message.body, { title: next.title })
-    if (Notification.isSupported()) new Notification({ title, body }).show()
-    else getTray()?.displayBalloon({ title, content: body })
+    sendNotification(title, body)
     sent.add(key)
   } catch {
     // 桌面通知不可用时不能使已完成的任务变为失败。

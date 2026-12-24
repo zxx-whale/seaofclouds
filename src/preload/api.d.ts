@@ -1,7 +1,30 @@
+import type {
+  ScheduledJobDto, ScheduledJobInput, JobRunDto, MissedInfo, FlowTemplateDto, FlowTemplateInput,
+  FlowRunDto, FlowRunInput, AutomationStatus, AutomationEvent,
+} from '../shared/types'
 import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
 
 import type { DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 export interface SeaOfCloudsApi {
+  automation: {
+    listJobs(): Promise<ApiResult<ScheduledJobDto[]>>
+    saveJob(input: ScheduledJobInput): Promise<ApiResult<ScheduledJobDto>>
+    removeJob(id: string): Promise<ApiResult<{ id: string }>>
+    setJobEnabled(id: string, enabled: boolean): Promise<ApiResult<ScheduledJobDto>>
+    getJobRuns(jobId: string): Promise<ApiResult<JobRunDto[]>>
+    getMissed(): Promise<ApiResult<MissedInfo>>
+    resolveMissed(run: boolean): Promise<ApiResult<{ resolved: true }>>
+    listTemplates(): Promise<ApiResult<FlowTemplateDto[]>>
+    saveTemplate(input: FlowTemplateInput): Promise<ApiResult<FlowTemplateDto>>
+    removeTemplate(id: string): Promise<ApiResult<{ id: string }>>
+    runFlow(input: FlowRunInput): Promise<ApiResult<FlowRunDto>>
+    listFlowRuns(): Promise<ApiResult<FlowRunDto[]>>
+    confirmFlow(runId: string, allow: boolean): Promise<ApiResult<FlowRunDto>>
+    resumeFlow(runId: string): Promise<ApiResult<FlowRunDto>>
+    getStatus(): Promise<ApiResult<AutomationStatus>>
+    pauseAll(paused: boolean): Promise<ApiResult<AutomationStatus>>
+  }
+  onAutomationUpdated(cb: (e: AutomationEvent) => void): () => void
   demands: {
     create(input: DemandInput): Promise<ApiResult<DemandDto>>
     list(): Promise<ApiResult<DemandDto[]>>

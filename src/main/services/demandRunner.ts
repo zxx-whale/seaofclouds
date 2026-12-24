@@ -10,7 +10,7 @@ import * as git from './gitService'
 import { PermissionBroker } from './permissionBroker'
 import { parsePlan } from './planParser'
 import { parseReport } from './reportParser'
-import { buildPrompt, type Phase, type PromptContext } from './prompts'
+import { buildPrompt, type DemandPhase, type PromptContext } from './prompts'
 
 export interface RunnerConfig {
   dataDir: string
@@ -30,7 +30,7 @@ export class DemandRunner {
   private closing = false
 
   constructor(private store: DemandStore, readonly broker: PermissionBroker, private config: RunnerConfig,
-    private context: (d: DemandDto, phase: Phase, plan: PlanDto | null) => Context) {}
+    private context: (d: DemandDto, phase: DemandPhase, plan: PlanDto | null) => Context) {}
 
   log(id: string, attempt = id) {
     return new AttemptLog(logPath(this.config.dataDir, id, attempt), attempt, this.config.log,
@@ -74,7 +74,7 @@ export class DemandRunner {
     } else throw new DemandError('demand.invalidState')
   }
 
-  private async stage(d: DemandDto, job: Job, phase: Phase, plan: PlanDto | null) {
+  private async stage(d: DemandDto, job: Job, phase: DemandPhase, plan: PlanDto | null) {
     const { store, config } = this
     const timeouts = config.runtime().timeouts
     const ms = phase === 'plan' ? timeouts.planMs ?? 600000 :

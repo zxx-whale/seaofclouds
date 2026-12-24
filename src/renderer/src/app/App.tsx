@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
+import { MissedRunsPrompt } from '../components/automation/MissedRunsPrompt';
 import { PermissionDialog } from '../components/demand/PermissionDialog';
 import { ToastProvider } from '../components/ui';
 import { I18nProvider } from '../i18n/I18nProvider';
 import { onSettingsUpdated, type ResolvedLocale } from '../lib/ipc';
+import { useAutomationStore } from '../stores/automationStore';
 import { useDemandStore } from '../stores/demandStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { AppRouter } from './router';
@@ -32,6 +34,11 @@ export function App() {
     return stop;
   }, []);
 
+  useEffect(() => {
+    const stop = useAutomationStore.getState().start();
+    return stop;
+  }, []);
+
   const locale = snapshot?.resolvedLocale ?? guessLocale();
 
   return (
@@ -45,6 +52,7 @@ export function App() {
           <LoadingScreen />
         )}
         <PermissionDialog />
+        <MissedRunsPrompt />
       </ToastProvider>
     </I18nProvider>
   );

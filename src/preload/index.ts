@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { M5_CHANNELS as automation, M5_EVENT } from '../shared/constants'
 import { M3_CHANNELS as channels, M3_EVENTS } from '../shared/constants'
 import { M2_IPC_CHANNELS, SETTINGS_GET_CHANNEL, SETTINGS_UPDATED_EVENT, SETTINGS_UPDATE_CHANNEL } from '../shared/constants'
 import type { AgentDto, AgentTestResult, ApiResult, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot } from '../shared/types'
@@ -11,6 +12,25 @@ function subscribe<T>(channel: string, callback: (payload: T) => void) {
 }
 
 const api: SeaOfCloudsApi = {
+  automation: {
+    listJobs: () => ipcRenderer.invoke(automation.jobsList),
+    saveJob: input => ipcRenderer.invoke(automation.jobSave, input),
+    removeJob: id => ipcRenderer.invoke(automation.jobRemove, id),
+    setJobEnabled: (id, enabled) => ipcRenderer.invoke(automation.jobSetEnabled, id, enabled),
+    getJobRuns: id => ipcRenderer.invoke(automation.jobRuns, id),
+    getMissed: () => ipcRenderer.invoke(automation.missedGet),
+    resolveMissed: run => ipcRenderer.invoke(automation.missedResolve, run),
+    listTemplates: () => ipcRenderer.invoke(automation.templatesList),
+    saveTemplate: input => ipcRenderer.invoke(automation.templateSave, input),
+    removeTemplate: id => ipcRenderer.invoke(automation.templateRemove, id),
+    runFlow: input => ipcRenderer.invoke(automation.flowRun, input),
+    listFlowRuns: () => ipcRenderer.invoke(automation.flowList),
+    confirmFlow: (id, allow) => ipcRenderer.invoke(automation.flowConfirm, id, allow),
+    resumeFlow: id => ipcRenderer.invoke(automation.flowResume, id),
+    getStatus: () => ipcRenderer.invoke(automation.status),
+    pauseAll: paused => ipcRenderer.invoke(automation.pauseAll, paused),
+  },
+  onAutomationUpdated: cb => subscribe(M5_EVENT, cb),
   demands: {
     create: input => ipcRenderer.invoke(channels.create, input),
     list: () => ipcRenderer.invoke(channels.list),

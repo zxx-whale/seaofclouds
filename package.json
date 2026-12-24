@@ -17,6 +17,7 @@
     "@radix-ui/react-switch": "^1.2.3",
     "@radix-ui/react-toast": "^1.2.6",
     "better-sqlite3": "^11.10.0",
+    "croner": "^11.2.0",
     "electron": "^36.4.0",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",

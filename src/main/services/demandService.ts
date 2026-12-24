@@ -4,7 +4,7 @@ import type Database from 'better-sqlite3'
 import type { AgentDto, DemandDto, DemandInput, LogOptions, PermissionDto, PlanDto } from '../../shared/types'
 import { hasRole, pickPlanner, pickVerifier } from '../../shared/agentRoles'
 import { estimateTokens } from '../../shared/tokens'
-import type { Phase } from './prompts'
+import type { DemandPhase } from './prompts'
 import { AgentRegistry, isExecutable } from './agentRegistry'
 import { checkAdapter } from './agentAdapters/demandCli'
 import { DemandError, initialState, transition } from './demandMachine'
@@ -37,7 +37,7 @@ export class DemandService {
   }
 
   /** 入队和真正启动前均检查，防止等待期间路径失效、Agent 被禁用或权限被撤回。 */
-  private context(d: { projectId: string; agentId?: string; projectPath?: string }, phase: Phase, plan?: PlanDto | null) {
+  private context(d: { projectId: string; agentId?: string; projectPath?: string }, phase: DemandPhase, plan?: PlanDto | null) {
     const { projectId, agentId, projectPath: expectedPath } = d
     const project = this.db.prepare(`SELECT name,path,default_agent_id,description,tech_stack,ignore_dirs_json
       FROM projects WHERE id=? AND deleted_at IS NULL`).get(projectId) as {
