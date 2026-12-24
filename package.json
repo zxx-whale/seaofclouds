@@ -2,6 +2,7 @@
   "name": "seaofclouds",
   "version": "0.1.0",
   "description": "云海本地 Agent 工作台",
+  "license": "MIT",
   "main": "out/main/index.js",
   "type": "module",
   "scripts": {
