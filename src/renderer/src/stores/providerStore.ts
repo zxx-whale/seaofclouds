@@ -1,0 +1,88 @@
+import { create } from 'zustand';
+import {
+  errorCodeOf,
+  fetchProviderModels,
+  listProviders,
+  removeProvider,
+  saveProvider,
+  testProvider,
+  type ProviderDto,
+  type ProviderInput,
+  type ProviderTestInput,
+  type ProviderTestResult,
+} from '../lib/ipc';
+
+interface ProviderState {
+  providers: ProviderDto[];
+  loading: boolean;
+  error: string | null;
+  load: () => Promise<void>;
+  save: (input: ProviderInput) => Promise<ProviderDto>;
+  remove: (id: string) => Promise<void>;
+  test: (input: ProviderTestInput) => Promise<ProviderTestResult>;
+  fetchModels: (input: ProviderTestInput) => Promise<string[]>;
+}
+
+export const useProviderStore = create<ProviderState>()((set) => ({
+  providers: [],
+  loading: false,
+  error: null,
+
+  load: async () => {
+    set({ loading: true, error: null });
+    try {
+      const providers = await listProviders();
+      set({ providers, loading: false, error: null });
+    } catch (err) {
+      set({ loading: false, error: errorCodeOf(err) });
+      throw err;
+    }
+  },
+
+  save: async (input) => {
+    set({ error: null });
+    try {
+      const saved = await saveProvider(input);
+      const providers = await listProviders();
+      set({ providers, error: null });
+      return saved;
+    } catch (err) {
+      set({ error: errorCodeOf(err) });
+      throw err;
+    }
+  },
+
+  remove: async (id) => {
+    set({ error: null });
+    try {
+      await removeProvider(id);
+      const providers = await listProviders();
+      set({ providers, error: null });
+    } catch (err) {
+      set({ error: errorCodeOf(err) });
+      throw err;
+    }
+  },
+
+  test: async (input) => {
+    try {
+      const result = await testProvider(input);
+      set({ error: null });
+      return result;
+    } catch (err) {
+      set({ error: errorCodeOf(err) });
+      throw err;
+    }
+  },
+
+  fetchModels: async (input) => {
+    try {
+      const models = await fetchProviderModels(input);
+      set({ error: null });
+      return models;
+    } catch (err) {
+      set({ error: errorCodeOf(err) });
+      throw err;
+    }
+  },
+}));

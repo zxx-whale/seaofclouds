@@ -14,3 +14,4 @@ export { ToastProvider, useToast } from './Toast';
 export type { ToastInput, ToastVariant } from './Toast';
 export { EmptyState } from './EmptyState';
 export type { EmptyStateProps } from './EmptyState';
+export { ErrorNotice } from './ErrorNotice';

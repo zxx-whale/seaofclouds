@@ -22,6 +22,123 @@ export interface ProviderPreset {
   name: string
   kind: string
   protocol: string
+  defaultBaseUrl?: string
+  envKey?: string
   baseUrl?: string
   model?: string
+}
+
+export type AppErrorCode =
+  | 'project.duplicatePath'
+  | 'project.pathInvalid'
+  | 'project.pathNotFound'
+  | 'project.notFound'
+  | 'agent.pathInvalid'
+  | 'agent.notFound'
+  | 'agent.defaultCannotRemove'
+  | 'provider.notFound'
+  | 'provider.testFailed'
+  | 'provider.fetchModelsFailed'
+  | 'secret.unavailable'
+  | 'unknown'
+
+export interface AppError {
+  code: AppErrorCode
+  params?: Record<string, string | number>
+  detail?: string
+}
+
+export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: AppError }
+
+export interface ProjectDto {
+  id: string
+  name: string
+  path: string
+  description: string
+  techStack: string
+  defaultAgentId: string | null
+  ignoreDirs: string[]
+  pathExists: boolean
+  gitBranch: string | null
+  demandCount: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProjectPatch {
+  name?: string
+  description?: string
+  techStack?: string
+  defaultAgentId?: string | null
+  ignoreDirs?: string[]
+}
+
+export interface AgentCapabilities {
+  streamingJson: boolean
+  structuredOutput: boolean
+  readonlyPlan: boolean
+  permissionHook: boolean
+}
+
+export interface AgentDto {
+  id: string
+  name: string
+  kind: 'claude-code' | 'codex' | 'opencode' | string
+  version: string | null
+  executablePath: string
+  capabilities: AgentCapabilities
+  enabled: boolean
+  isDefault: boolean
+  lastTestStatus: 'UNKNOWN' | 'SUCCESS' | 'FAILED' | null
+  lastTestError: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AgentTestResult {
+  ok: boolean
+  version?: string
+  capabilities?: AgentCapabilities
+  error?: { code: string; detail?: string; suggestion?: 'path' | 'env' | 'auth' }
+}
+
+export interface ProviderDto {
+  id: string
+  name: string
+  kind: 'cloud' | 'custom' | string
+  protocol: string
+  baseUrl: string
+  model: string
+  enabled: boolean
+  hasKey: boolean
+  maskedKey: string
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProviderInput {
+  id?: string
+  presetId?: string
+  name: string
+  kind: string
+  protocol: string
+  baseUrl: string
+  apiKey?: string
+  model?: string
+  enabled?: boolean
+  envMap?: Record<string, string>
+}
+
+export interface ProviderTestInput {
+  providerId?: string
+  name?: string
+  protocol: string
+  baseUrl: string
+  apiKey?: string
+  model?: string
+}
+
+export interface ProviderTestResult {
+  ok: boolean
+  error?: { code: string; detail?: string }
 }

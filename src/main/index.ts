@@ -1,6 +1,11 @@
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import { closeDatabase, openDatabase } from './db'
 import { registerSettingsIpc } from './ipc/settings'
+import { registerAppIpc } from './ipc/app'
+import { registerProjectsIpc } from './ipc/projects'
+import { registerAgentsIpc } from './ipc/agents'
+import { registerProvidersIpc } from './ipc/providers'
+import { AgentRegistry } from './services/agentRegistry'
 import { i18nService } from './services/i18nService'
 import { settingsService } from './services/settingsService'
 import { applyWindowTheme, createMainWindow, getMainWindow, setQuitting, updateWindowTitle } from './window'
@@ -38,6 +43,11 @@ if (!gotLock) {
       updateWindowTitle()
       rebuildTrayMenu(() => { setQuitting(true); app.quit() })
     })
+    registerAppIpc()
+    registerProjectsIpc(database)
+    registerAgentsIpc(database)
+    registerProvidersIpc(database)
+    void new AgentRegistry(database).detect().catch((error) => console.error('[agents] auto-detect failed', error instanceof Error ? error.message : error))
     nativeTheme.on('updated', () => {
       if (settingsService.get().theme === 'system') {
         const snapshot = settingsService.snapshot()

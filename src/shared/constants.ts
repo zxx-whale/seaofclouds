@@ -4,6 +4,29 @@ export const SETTINGS_UPDATED_EVENT = 'settings.updated'
 export const SETTINGS_GET_CHANNEL = 'settings:get'
 export const SETTINGS_UPDATE_CHANNEL = 'settings:update'
 
+export const M2_IPC_CHANNELS = {
+  appPickFolder: 'app:pickFolder',
+  appPickFile: 'app:pickFile',
+  projectsList: 'projects:list',
+  projectsAdd: 'projects:add',
+  projectsUpdate: 'projects:update',
+  projectsRemove: 'projects:remove',
+  projectsCheckPaths: 'projects:checkPaths',
+  projectsDetectGit: 'projects:detectGit',
+  agentsList: 'agents:list',
+  agentsDetect: 'agents:detect',
+  agentsAddManual: 'agents:addManual',
+  agentsTest: 'agents:test',
+  agentsSetEnabled: 'agents:setEnabled',
+  agentsSetDefault: 'agents:setDefault',
+  agentsRemove: 'agents:remove',
+  providersList: 'providers:list',
+  providersSave: 'providers:save',
+  providersRemove: 'providers:remove',
+  providersTest: 'providers:test',
+  providersFetchModels: 'providers:fetchModels',
+} as const
+
 export const DEFAULT_SETTINGS = {
   theme: 'dark',
   fontSize: 'standard',

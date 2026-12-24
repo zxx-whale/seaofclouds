@@ -20,3 +20,33 @@ export const defaultAppConfig = {
 }
 
 export const appNameSchema = z.literal(APP_NAME)
+
+export const projectPatchSchema = z.object({
+  name: z.string().trim().min(1).optional(),
+  description: z.string().optional(),
+  techStack: z.string().optional(),
+  defaultAgentId: z.string().nullable().optional(),
+  ignoreDirs: z.array(z.string()).optional(),
+})
+
+export const providerInputSchema = z.object({
+  id: z.string().optional(),
+  presetId: z.string().optional(),
+  name: z.string().trim().min(1),
+  kind: z.string().min(1),
+  protocol: z.string().min(1),
+  baseUrl: z.string().trim().url(),
+  apiKey: z.string().optional(),
+  model: z.string().optional(),
+  enabled: z.boolean().optional(),
+  envMap: z.record(z.string()).optional(),
+})
+
+export const providerTestInputSchema = z.object({
+  providerId: z.string().optional(),
+  name: z.string().optional(),
+  protocol: z.string().min(1),
+  baseUrl: z.string().trim().url(),
+  apiKey: z.string().optional(),
+  model: z.string().optional(),
+})
