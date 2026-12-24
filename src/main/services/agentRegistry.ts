@@ -80,19 +80,23 @@ function execProbe(executablePath: string, flag: '--version' | '--help', maxBuff
 
 class AgentProbeError extends Error {}
 
-async function probe(adapter: AgentAdapter, executablePath: string): Promise<{ version: string | null; capabilities: AgentCapabilities }> {
+async function probeVersion(adapter: AgentAdapter, executablePath: string, timeout = 5000) {
   if (adapter.kind === 'workbuddy') {
     if (!isExecutable(executablePath)) throw new AgentProbeError('WorkBuddy executable not found')
-    return { version: null, capabilities: emptyCapabilities() }
+    return null
   }
-  let version = null
-  let help = ''
   try {
-    const result = await execProbe(executablePath, '--version', 64 * 1024, adapter.probeTimeoutMs)
-    version = adapter.parseVersion(result.stdout || result.stderr.match(/\bv?\d+\.\d+(?:\.\d+)?\b/)?.[0] || '')
+    const result = await execProbe(executablePath, '--version', 64 * 1024, timeout)
+    return adapter.parseVersion(result.stdout || result.stderr.match(/\bv?\d+\.\d+(?:\.\d+)?\b/)?.[0] || '')
   } catch {
     throw new AgentProbeError('agent version probe failed')
   }
+}
+
+async function probe(adapter: AgentAdapter, executablePath: string): Promise<{ version: string | null; capabilities: AgentCapabilities }> {
+  const version = await probeVersion(adapter, executablePath, adapter.probeTimeoutMs)
+  if (adapter.kind === 'workbuddy') return { version, capabilities: emptyCapabilities() }
+  let help = ''
   try {
     const result = await execProbe(executablePath, '--help', 256 * 1024, adapter.probeTimeoutMs)
     help = `${result.stdout}\n${result.stderr}`
@@ -165,6 +169,24 @@ export class AgentRegistry {
       if (error instanceof AgentProbeError) throw Object.assign(new Error('agent probe failed'), { code: 'agent.pathInvalid' })
       throw error
     }
+  }
+
+  /** 静默巡检统一限时五秒，只回写版本和状态，保留手动配置的权限。 */
+  async checkAll(): Promise<AgentDto[]> {
+    const update = this.db.prepare(`UPDATE agents SET version=COALESCE(?,version),
+      last_test_status=?,last_test_error=?,updated_at=? WHERE id=? AND executable_path=?`)
+    await Promise.all(this.list().map(async ({ id, kind, executablePath }) => {
+      let version = null
+      let detail = null
+      try {
+        const adapter = adapters.find(item => item.kind === kind) ?? adapterForPath(executablePath)
+        version = await probeVersion(adapter, executablePath) || null
+      } catch (error) {
+        detail = error instanceof AgentProbeError ? error.message.slice(0, 300) : 'probe failed'
+      }
+      update.run(version, detail ? 'FAILED' : 'SUCCESS', detail, new Date().toISOString(), id, executablePath)
+    }))
+    return this.list()
   }
 
   async test(id: string): Promise<AgentTestResult> {

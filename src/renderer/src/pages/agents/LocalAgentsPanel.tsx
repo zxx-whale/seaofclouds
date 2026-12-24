@@ -14,7 +14,6 @@ import {
   pickFile,
   type AgentDto,
   type AgentRole,
-  type AgentTestResult,
 } from '../../lib/ipc';
 import { AGENT_ROLES } from '../../../../shared/agentRoles';
 import type { MessageKey } from '../../../../shared/i18n';
@@ -67,6 +66,7 @@ export function LocalAgentsPanel() {
   const detect = useAgentStore((s) => s.detect);
   const addManual = useAgentStore((s) => s.addManual);
   const test = useAgentStore((s) => s.test);
+  const check = useAgentStore((s) => s.check);
   const setEnabled = useAgentStore((s) => s.setEnabled);
   const setRoles = useAgentStore((s) => s.setRoles);
   const setDefault = useAgentStore((s) => s.setDefault);
@@ -75,7 +75,6 @@ export function LocalAgentsPanel() {
   const [manualBusy, setManualBusy] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [testResults, setTestResults] = useState<Record<string, AgentTestResult>>({});
   const [removeTarget, setRemoveTarget] = useState<AgentDto | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [rolesOpen, setRolesOpen] = useState(false);
@@ -87,11 +86,33 @@ export function LocalAgentsPanel() {
   };
 
   useEffect(() => {
-    void load().catch((err) => {
-      toast({ title: apiErrorMessage(t, err), description: apiErrorDetail(err), variant: 'error' });
-    });
+    let active = true;
+    const run = async () => {
+      try {
+        await load();
+      } catch (err) {
+        if (active) {
+          toast({ title: apiErrorMessage(t, err), description: apiErrorDetail(err), variant: 'error' });
+        }
+        return;
+      }
+      if (!active) return;
+      // 先记录已落库状态，再静默巡检，只有 SUCCESS→FAILED 才提醒。
+      const previous = new Map(useAgentStore.getState().agents.map((agent) => [agent.id, agent.lastTestStatus]));
+      const checked = await check().catch(() => null);
+      if (!active || !checked) return;
+      for (const agent of checked) {
+        if (previous.get(agent.id) === 'SUCCESS' && agent.lastTestStatus === 'FAILED') {
+          toast({ title: t('agents.check.failed', { name: agent.name }), variant: 'error' });
+        }
+      }
+    };
+    void run();
+    return () => {
+      active = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [load]);
+  }, [load, check]);
 
   const handleDetect = async () => {
     try {
@@ -123,7 +144,6 @@ export function LocalAgentsPanel() {
     setTestingId(agent.id);
     try {
       const result = await test(agent.id);
-      setTestResults((prev) => ({ ...prev, [agent.id]: result }));
       if (result.ok) {
         toast({
           title: result.version
@@ -131,9 +151,18 @@ export function LocalAgentsPanel() {
             : t('agents.test.success'),
         });
       } else {
+        const suggestion = result.error?.suggestion
+          ? SUGGESTION_KEY[result.error.suggestion]
+          : undefined;
+        const description = [
+          result.error?.detail,
+          suggestion ? t('agents.test.suggestion', { suggestion: t(suggestion) }) : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ');
         toast({
           title: t('agent.test.failed'),
-          description: result.error?.detail,
+          description: description || undefined,
           variant: 'error',
         });
       }
@@ -229,54 +258,35 @@ export function LocalAgentsPanel() {
     }
   };
 
-  const renderTestStatus = (agent: AgentDto) => {
-    const live = testResults[agent.id];
-    if (live) {
-      if (live.ok) {
-        return (
-          <p className="inline-message inline-message--success" role="status">
-            {live.version
-              ? t('agents.test.successVersion', { version: live.version })
-              : t('agents.test.success')}
-          </p>
-        );
-      }
-      const suggestion = live.error?.suggestion
-        ? SUGGESTION_KEY[live.error.suggestion]
-        : undefined;
-      return (
-        <div className="inline-message inline-message--error" role="alert">
-          <p>{t('agent.test.failed')}</p>
-          {live.error?.detail ? (
-            <p>{t('agents.test.reason', { detail: live.error.detail })}</p>
-          ) : null}
-          {suggestion ? (
-            <p>{t('agents.test.suggestion', { suggestion: t(suggestion) })}</p>
-          ) : null}
-        </div>
-      );
-    }
+  const renderStatus = (agent: AgentDto) => {
     if (agent.lastTestStatus === 'SUCCESS') {
       return (
-        <p className="inline-message inline-message--success" role="status">
-          {agent.version
-            ? t('agents.test.successVersion', { version: agent.version })
-            : t('agents.test.success')}
-        </p>
+        <span className="tag tag--success">
+          {agent.version ? `v${agent.version}` : t('agents.versionUnknown')}
+        </span>
       );
     }
     if (agent.lastTestStatus === 'FAILED') {
       return (
-        <div className="inline-message inline-message--error" role="alert">
-          <p>{t('agent.test.failed')}</p>
-          {agent.lastTestError ? (
-            <p>{t('agents.test.reason', { detail: agent.lastTestError })}</p>
-          ) : null}
-        </div>
+        <>
+          <span
+            className="tag tag--danger"
+            title={
+              agent.lastTestError
+                ? t('agents.test.reason', { detail: agent.lastTestError })
+                : undefined
+            }
+          >
+            {agent.version ? `v${agent.version}` : t('agents.versionUnknown')}
+          </span>
+          <span className="inline-message inline-message--error">
+            {t('agents.test.failedHint')}
+          </span>
+        </>
       );
     }
     return (
-      <p className="inline-message inline-message--muted">{t('agents.test.notTested')}</p>
+      <span className="inline-message inline-message--muted">{t('agents.test.notTested')}</span>
     );
   };
 
@@ -331,6 +341,8 @@ export function LocalAgentsPanel() {
         <ul className="data-list">
           {agents.map((agent) => {
             const kindKey = KIND_KEY[agent.kind];
+            const kindLabel = kindKey ? t(kindKey) : agent.kind;
+            const showKind = kindLabel.trim() !== agent.name.trim();
             const busy = busyId === agent.id;
             const testing = testingId === agent.id;
             const roles = normalizeRoles(agent.roles ?? []);
@@ -339,7 +351,7 @@ export function LocalAgentsPanel() {
                 <div className="data-row-main">
                   <div className="data-row-title-line">
                     <span className="data-row-title">{agent.name}</span>
-                    <span className="tag">{kindKey ? t(kindKey) : agent.kind}</span>
+                    {showKind ? <span className="tag">{kindLabel}</span> : null}
                     {roles.map((role) => (
                       <span key={role} className="tag tag--role">
                         {t(ROLE_TITLE_KEY[role])}
@@ -349,7 +361,7 @@ export function LocalAgentsPanel() {
                       <span className="tag tag--accent">{t('agents.defaultBadge')}</span>
                     ) : null}
                   </div>
-                  {renderTestStatus(agent)}
+                  <div className="agent-status-line">{renderStatus(agent)}</div>
                 </div>
                 <div className="data-row-actions">
                   <div className="switch-field">
@@ -421,12 +433,14 @@ export function LocalAgentsPanel() {
           <ul className="role-agent-list">
             {agents.map((agent) => {
               const kindKey = KIND_KEY[agent.kind];
+              const kindLabel = kindKey ? t(kindKey) : agent.kind;
+              const showKind = kindLabel.trim() !== agent.name.trim();
               const selected = rolesDraft[agent.id] ?? [];
               return (
                 <li key={agent.id} className="role-agent-row">
                   <div className="role-agent-head">
                     <span className="role-agent-name">{agent.name}</span>
-                    <span className="tag">{kindKey ? t(kindKey) : agent.kind}</span>
+                    {showKind ? <span className="tag">{kindLabel}</span> : null}
                   </div>
                   <div className="role-agent-options">
                     {AGENT_ROLES.map((role) => {

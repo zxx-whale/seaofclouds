@@ -69,6 +69,7 @@ const api: SeaOfCloudsApi = {
   },
   agents: {
     list: () => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsList) as Promise<ApiResult<AgentDto[]>>,
+    check: () => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsCheck) as Promise<ApiResult<AgentDto[]>>,
     detect: () => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsDetect) as Promise<ApiResult<AgentDto[]>>,
     addManual: (path: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsAddManual, path) as Promise<ApiResult<AgentDto>>,
     test: (id: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.agentsTest, id) as Promise<ApiResult<AgentTestResult>>,

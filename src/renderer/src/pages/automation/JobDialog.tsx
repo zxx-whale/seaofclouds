@@ -6,6 +6,7 @@ import {
   Input,
   SegmentedControl,
   Select,
+  TimeField,
   useToast,
   type SelectOption,
 } from '../../components/ui';
@@ -358,11 +359,10 @@ export function JobDialog({ open, job, projects, agents, onClose }: JobDialogPro
         </div>
 
         {form.ruleKind === 'daily' ? (
-          <Input
-            type="time"
+          <TimeField
             label={t('automation.form.time')}
             value={form.time}
-            onChange={(event) => update({ time: event.target.value }, 'time')}
+            onChange={(value) => update({ time: value }, 'time')}
             error={timeError}
           />
         ) : null}
@@ -400,11 +400,10 @@ export function JobDialog({ open, job, projects, agents, onClose }: JobDialogPro
                 </p>
               ) : null}
             </div>
-            <Input
-              type="time"
+            <TimeField
               label={t('automation.form.time')}
               value={form.time}
-              onChange={(event) => update({ time: event.target.value }, 'time')}
+              onChange={(value) => update({ time: value }, 'time')}
               error={timeError}
             />
           </div>
@@ -412,11 +411,10 @@ export function JobDialog({ open, job, projects, agents, onClose }: JobDialogPro
 
         {form.ruleKind === 'monthly' ? (
           <div className="form-row">
-            <Input
-              type="time"
+            <TimeField
               label={t('automation.form.time')}
               value={form.time}
-              onChange={(event) => update({ time: event.target.value }, 'time')}
+              onChange={(value) => update({ time: value }, 'time')}
               error={timeError}
             />
             <Input

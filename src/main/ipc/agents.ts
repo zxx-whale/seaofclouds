@@ -16,6 +16,7 @@ export function registerAgentsIpc(db: Database.Database): void {
     }
   }
   ipcMain.handle(M2_IPC_CHANNELS.agentsList, () => handle(() => service.list()))
+  ipcMain.handle(M2_IPC_CHANNELS.agentsCheck, () => handle(() => service.checkAll()))
   ipcMain.handle(M2_IPC_CHANNELS.agentsDetect, () => handle(() => service.detect()))
   ipcMain.handle(M2_IPC_CHANNELS.agentsAddManual, (_event, path: unknown) => handle(() => service.addManual(typeof path === 'string' ? path : '')))
   ipcMain.handle(M2_IPC_CHANNELS.agentsTest, (_event, id: unknown) => handle(() => service.test(String(id))))

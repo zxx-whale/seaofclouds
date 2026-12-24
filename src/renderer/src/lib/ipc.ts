@@ -502,6 +502,16 @@ export async function testAgent(id: string): Promise<AgentTestResult> {
   return unwrapResult(await getSection('agents').test(id));
 }
 
+export async function checkAgents(): Promise<AgentDto[]> {
+  const section = getSection('agents') as Bridge['agents'] & {
+    check?: () => Promise<ApiResult<AgentDto[]>>;
+  };
+  if (typeof section.check !== 'function') {
+    throw new Error('window.api.agents.check is not available');
+  }
+  return unwrapResult(await section.check());
+}
+
 export async function setAgentEnabled(id: string, enabled: boolean): Promise<AgentDto> {
   return unwrapResult(await getSection('agents').setEnabled(id, enabled));
 }

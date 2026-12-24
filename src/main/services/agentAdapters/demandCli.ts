@@ -1,7 +1,7 @@
 import { spawn, execFile, type ChildProcess } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { stripVTControlCharacters } from 'node:util'
 import type { AgentDto } from '../../../shared/types'
@@ -36,18 +36,33 @@ export function cliArgs(phase: Phase, settings?: string) {
   return args
 }
 
-type CliOptions = {
+export type CliOptions = {
   agent: AgentDto; phase: Phase; cwd: string; dataDir: string; hook: string; fake: string
   prompt: string; signal: AbortSignal; log: AttemptLog; bridge?: Record<string, string>
 }
 
-function invocation(options: CliOptions, args: string[], env: NodeJS.ProcessEnv) {
+/** 只接受 npm 启动脚本中位于 node_modules 下的相对入口。 */
+export function npmShimEntry(cmdText: string) {
+  const path = cmdText.match(/"%dp0%[\\/](node_modules[\\/][^"\r\n:%]+)"\s+%\*/i)?.[1]
+  if (!path) return null
+  const parts = path.split(/[\\/]/)
+  if (parts.some(part => !part || part === '.' || part === '..' || part.endsWith(' '))) return null
+  return join(...parts)
+}
+
+export function invocation(options: CliOptions, args: string[], env: NodeJS.ProcessEnv) {
   const { agent } = options
   // 测试夹具的 cmd 只是 node 转发器。直接持有 Node 进程，终止时没有遗留的 shim 子进程。
   const bundledShim = resolve(agent.executablePath).toLowerCase() === resolve(options.fake.replace(/\.mjs$/, '.cmd')).toLowerCase()
   const file = process.env.SOF_FAKE_AGENT === '1' || bundledShim ? options.fake : agent.executablePath
   if (isFake(agent) && /\.mjs$/i.test(file)) return { file: process.execPath, args: [file, ...args] }
   if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(file)) {
+    if (options.phase === 'doc' && !isFake(agent) && agent.kind !== 'custom' && agent.kind !== 'claude-code') {
+      // 文档包含多行 JSON，直接把完整 argv 交给 Node，避免 cmd 解释提示词。
+      const entry = npmShimEntry(readFileSync(file, 'utf8'))
+      if (entry) return { file: process.execPath, args: [resolve(dirname(file), entry), ...args] }
+    }
+    // shortcut: 非 npm 的批处理仍拒绝多行和引号，支持新启动器时按其实际入口适配。
     // shim 路径和参数由环境变量传递，命令模板仅包含固定变量名，需求只走 stdin。
     const refs = [file, ...args].map((value, i) => {
       if (/["\r\n]/.test(value)) throw new DemandError('demand.agentUnavailable')
@@ -60,7 +75,7 @@ function invocation(options: CliOptions, args: string[], env: NodeJS.ProcessEnv)
 }
 
 /** Windows 先向整个进程树请求退出，保留父 PID 以便五秒后强制结束。 */
-function terminate(child: ChildProcess) {
+export function terminate(child: ChildProcess) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
   const pid = child.pid
   const stop = (force: boolean) => {
@@ -82,6 +97,7 @@ export interface CliResult {
   text: string
   exitCode: number | null
   failed: boolean
+  detail?: string
   usage?: { input: number; output: number; cached: number; model: string }
 }
 

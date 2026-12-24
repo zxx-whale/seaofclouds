@@ -1,4 +1,4 @@
-import { Bot, ClipboardList, Clock, FolderOpen, History, Settings } from 'lucide-react';
+import { Bot, ClipboardList, Clock, FolderOpen, Settings } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import type { MessageKey } from '../../../shared/i18n/types';
@@ -21,7 +21,6 @@ const NAV_GROUPS: NavGroup[] = [
     labelKey: 'nav.workflow',
     items: [
       { to: '/workflow', labelKey: 'nav.requirements', icon: ClipboardList },
-      { to: '/demands', labelKey: 'nav.demands', icon: History },
       { to: '/automation', labelKey: 'nav.automation', icon: Clock },
     ],
   },

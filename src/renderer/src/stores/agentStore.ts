@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   addManualAgent,
+  checkAgents,
   detectAgents,
   errorCodeOf,
   listAgents,
@@ -24,6 +25,7 @@ interface AgentState {
   detect: () => Promise<AgentDto[]>;
   addManual: (path: string) => Promise<AgentDto>;
   test: (id: string) => Promise<AgentTestResult>;
+  check: () => Promise<AgentDto[]>;
   setEnabled: (id: string, enabled: boolean) => Promise<AgentDto>;
   setPermissions: (id: string, permissions: AgentCapabilities) => Promise<AgentDto>;
   setRoles: (id: string, roles: AgentRole[]) => Promise<AgentDto>;
@@ -81,6 +83,12 @@ export const useAgentStore = create<AgentState>()((set, get) => ({
       set({ error: errorCodeOf(err) });
       throw err;
     }
+  },
+
+  check: async () => {
+    const agents = await checkAgents();
+    set({ agents });
+    return agents;
   },
 
   setEnabled: async (id, enabled) => {

@@ -63,6 +63,7 @@ export interface SeaOfCloudsApi {
   }
   agents: {
     list(): Promise<ApiResult<AgentDto[]>>
+    check(): Promise<ApiResult<AgentDto[]>>
     detect(): Promise<ApiResult<AgentDto[]>>
     addManual(path: string): Promise<ApiResult<AgentDto>>
     test(id: string): Promise<ApiResult<AgentTestResult>>

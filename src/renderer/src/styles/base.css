@@ -666,6 +666,74 @@ ul {
   color: var(--text-muted);
 }
 
+.time-field {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  height: 36px;
+  padding: 0 10px;
+  background: var(--bg-surface-1);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  font-size: var(--fs-body);
+  line-height: 1.4;
+  transition:
+    border-color var(--dur-fast) ease,
+    background-color var(--dur-fast) ease;
+}
+
+.time-field:hover:not(.time-field--disabled) {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-2);
+}
+
+.time-field:focus-within {
+  border-color: var(--focus-ring);
+}
+
+.time-field--invalid,
+.time-field--invalid:hover:not(.time-field--disabled) {
+  border-color: var(--danger);
+}
+
+.time-field--disabled {
+  background: var(--bg-surface-2);
+  color: var(--text-disabled);
+  cursor: not-allowed;
+}
+
+.time-field-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.time-field-sep {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.time-field-input {
+  width: 2ch;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--focus-ring);
+}
+
+.time-field-input:disabled {
+  cursor: not-allowed;
+}
+
 .select-wrap {
   position: relative;
   display: flex;
@@ -1124,6 +1192,18 @@ ul {
   color: var(--danger);
 }
 
+.tag--success {
+  border-color: color-mix(in srgb, var(--success) 45%, transparent);
+  background: transparent;
+  color: var(--success);
+}
+
+.tag--danger {
+  border-color: color-mix(in srgb, var(--danger) 45%, transparent);
+  background: transparent;
+  color: var(--danger);
+}
+
 .tag-row {
   display: flex;
   flex-wrap: wrap;
@@ -1151,6 +1231,14 @@ ul {
 
 .inline-message--muted {
   color: var(--text-muted);
+}
+
+.agent-status-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
 }
 
 .form-grid {
@@ -1630,6 +1718,10 @@ ul {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+
+.workflow-tabs {
+  margin-bottom: 16px;
 }
 
 .workflow-form .section-card-title,
@@ -2817,29 +2909,6 @@ ul {
 
 .role-note {
   margin-top: 2px;
-}
-
-.workflow-difficulty {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 16px;
-  margin-top: 2px;
-}
-
-.workflow-difficulty-control {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-.workflow-estimate {
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
 }
 
 .settings-page {

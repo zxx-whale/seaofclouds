@@ -5,7 +5,6 @@ import { isActiveDemand } from '../../lib/demand';
 import {
   apiErrorDetail,
   apiErrorMessage,
-  type DemandDifficulty,
   type DemandDto,
 } from '../../lib/ipc';
 import { useAgentStore } from '../../stores/agentStore';
@@ -20,18 +19,13 @@ import {
   type SelectOption,
 } from '../../components/ui';
 import { hasRole } from '../../../../shared/agentRoles';
-import { estimateTokens } from '../../../../shared/tokens';
-import type { MessageKey } from '../../../../shared/i18n';
 import { ActiveDemandPanel } from './ActiveDemandPanel';
+import { DemandsPage } from '../demands/DemandsPage';
 
-const DIFFICULTY_OPTIONS: readonly { value: DemandDifficulty; labelKey: MessageKey }[] = [
-  { value: 'easy', labelKey: 'workflow.difficulty.easy' },
-  { value: 'medium', labelKey: 'workflow.difficulty.medium' },
-  { value: 'hard', labelKey: 'workflow.difficulty.hard' },
-];
+type WorkflowTab = 'current' | 'history';
 
 export function WorkflowPage() {
-  const { t, locale } = useT();
+  const { t } = useT();
   const { toast } = useToast();
 
   const projects = useProjectStore((s) => s.projects);
@@ -43,10 +37,10 @@ export function WorkflowPage() {
   const refreshDemands = useDemandStore((s) => s.refresh);
   const createDemand = useDemandStore((s) => s.create);
 
+  const [tab, setTab] = useState<WorkflowTab>('current');
   const [projectId, setProjectId] = useState('');
   const [agentId, setAgentId] = useState('');
   const [requirement, setRequirement] = useState('');
-  const [difficulty, setDifficulty] = useState<DemandDifficulty>('medium');
   const [projectError, setProjectError] = useState(false);
   const [requirementError, setRequirementError] = useState(false);
   const [apiError, setApiError] = useState<unknown>(null);
@@ -133,7 +127,6 @@ export function WorkflowPage() {
         projectId,
         agentId: agentId || undefined,
         requirement: requirement.trim(),
-        difficulty,
       });
       setRequirement('');
     } catch (err) {
@@ -175,17 +168,37 @@ export function WorkflowPage() {
     [demands, trackedIds],
   );
 
+  const isHistory = tab === 'history';
+
   return (
-    <section aria-label={t('nav.requirements')} className="workflow-page">
-      <form
-        className="section-card workflow-form"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <h2 className="section-card-title">{t('workflow.form.title')}</h2>
+    <section
+      aria-label={isHistory ? t('nav.demands') : t('nav.requirements')}
+      className="workflow-page"
+    >
+      <div className="workflow-tabs">
+        <SegmentedControl<WorkflowTab>
+          label={t('workflow.tabs.label')}
+          value={tab}
+          options={[
+            { value: 'current', label: t('nav.requirements') },
+            { value: 'history', label: t('nav.demands') },
+          ]}
+          onChange={setTab}
+        />
+      </div>
+      {isHistory ? (
+        <DemandsPage />
+      ) : (
+        <>
+            <form
+            className="section-card workflow-form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              void submit();
+            }}
+          >
+            <h2 className="section-card-title">{t('workflow.form.title')}</h2>
         <div className="form-grid">
           <div className="form-row workflow-selects">
             <Select
@@ -238,25 +251,6 @@ export function WorkflowPage() {
                 {t('demand.validation.requirementRequired')}
               </p>
             ) : null}
-            <div className="workflow-difficulty">
-              <div className="workflow-difficulty-control">
-                <span className="field-label">{t('workflow.difficulty.label')}</span>
-                <SegmentedControl
-                  label={t('workflow.difficulty.label')}
-                  value={difficulty}
-                  options={DIFFICULTY_OPTIONS.map((option) => ({
-                    value: option.value,
-                    label: t(option.labelKey),
-                  }))}
-                  onChange={setDifficulty}
-                />
-              </div>
-              <p className="workflow-estimate">
-                {t('workflow.estimate.value', {
-                  tokens: estimateTokens(difficulty, requirement).toLocaleString(locale),
-                })}
-              </p>
-            </div>
             <p id="workflow-requirement-hint" className="workflow-keyhint">
               <kbd className="keycap">{t('workflow.keycap')}</kbd>
               <span>{t('workflow.submitHintSuffix')}</span>
@@ -301,6 +295,8 @@ export function WorkflowPage() {
           </div>
         )}
       </section>
+        </>
+      )}
     </section>
   );
 }

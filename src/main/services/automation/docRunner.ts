@@ -1,29 +1,21 @@
 import { accessSync, constants, statSync, writeFileSync } from 'node:fs'
 import { basename, isAbsolute, join } from 'node:path'
 import type Database from 'better-sqlite3'
-import type { AgentDto, AppErrorCode, AutomationEvent, LogLevel, OutputLocale } from '../../../shared/types'
+import type { AgentDto, AutomationEvent, LogLevel, OutputLocale } from '../../../shared/types'
 import { isFake, runCli, type CliResult } from '../agentAdapters/demandCli'
+import { runDocCli } from '../agentAdapters/docCli'
 import { AgentRegistry, isExecutable } from '../agentRegistry'
 import { AttemptLog, redact } from '../demandLog'
 import { isReadableDirectory } from '../projectService'
+import { AutomationError, failure } from './error'
 
-export class AutomationError extends Error {
-  constructor(readonly code: AutomationCode, readonly detail?: string) {
-    super(code)
-  }
-}
-type AutomationCode = Extract<AppErrorCode, `automation.${string}`>
-
-export function failure(error: unknown) {
-  if (error instanceof AutomationError) return error
-  return new AutomationError('automation.cliFailed', error instanceof Error ? redact(error.message).slice(0, 200) : undefined)
-}
+export { AutomationError, failure }
 
 type Project = { path: string }
 function validate(project?: Project, agent?: AgentDto) {
   if (!project || !isReadableDirectory(project.path)) throw new AutomationError('automation.projectNotFound')
   if (!agent?.enabled || !isExecutable(agent.executablePath)) throw new AutomationError('automation.agentUnavailable')
-  if (!isFake(agent) && agent.kind !== 'claude-code') throw new AutomationError('automation.agentUnsupported')
+  if (!isFake(agent) && agent.kind === 'workbuddy') throw new AutomationError('automation.agentUnsupported')
   return { project, agent }
 }
 
@@ -89,11 +81,12 @@ export async function runDocument(config: AutomationConfig, input: DocInput) {
   const signal = AbortSignal.any([input.signal, timeout.signal])
   try {
     const { dataDir, hook, fake } = config
-    const result = await runCli({ agent, phase: 'doc', cwd: project.path, dataDir, hook, fake, prompt, log, signal })
+    const run = agent.kind === 'claude-code' || isFake(agent) ? runCli : runDocCli
+    const result = await run({ agent, phase: 'doc', cwd: project.path, dataDir, hook, fake, prompt, log, signal })
     signal.throwIfAborted()
     if (result.failed || !result.text.trim()) {
-      const detail = result.text.trim() || 'CLI_EXIT_' + (result.exitCode ?? 'SIGNAL')
-      if (!result.text.trim()) log.cli(detail)
+      const detail = result.detail || result.text.trim() || 'CLI_EXIT_' + (result.exitCode ?? 'SIGNAL')
+      if (!result.detail && !result.text.trim()) log.cli(detail)
       throw new AutomationError('automation.cliFailed', redact(detail).slice(0, 200))
     }
     const outputPath = outputDir ? writeDocument(outputDir, input.fileName ?? '', result.text) : null

@@ -15,6 +15,7 @@ export const M2_IPC_CHANNELS = {
   projectsCheckPaths: 'projects:checkPaths',
   projectsDetectGit: 'projects:detectGit',
   agentsList: 'agents:list',
+  agentsCheck: 'agents:check',
   agentsDetect: 'agents:detect',
   agentsAddManual: 'agents:addManual',
   agentsTest: 'agents:test',

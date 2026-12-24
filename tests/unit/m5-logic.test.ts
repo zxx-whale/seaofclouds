@@ -139,7 +139,7 @@ it('保存校验、软删除显示、编辑语言保持、启停与级联删除'
   s.setJobEnabled(id, true)
   db.exec("UPDATE agents SET enabled=0")
   expect(() => s.saveJob(job)).toThrow('automation.agentUnavailable')
-  db.prepare("UPDATE agents SET enabled=1,name='other',executable_path=?").run(process.execPath)
+  db.prepare("UPDATE agents SET enabled=1,name='WorkBuddy',kind='workbuddy',executable_path=?").run(process.execPath)
   expect(() => s.saveJob(job)).toThrow('automation.agentUnsupported')
   db.exec("UPDATE projects SET deleted_at='gone'")
   expect(s.listJobs()[0].projectName).toBe('p')
