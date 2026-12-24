@@ -3,7 +3,7 @@ import { closeDatabase, openDatabase } from './db'
 import { registerSettingsIpc } from './ipc/settings'
 import { i18nService } from './services/i18nService'
 import { settingsService } from './services/settingsService'
-import { createMainWindow, getMainWindow, setQuitting, updateWindowTitle } from './window'
+import { applyWindowTheme, createMainWindow, getMainWindow, setQuitting, updateWindowTitle } from './window'
 import { createTray, rebuildTrayMenu } from './tray'
 
 const isSmoke = process.env.SMOKE === '1' || process.argv.includes('--smoke')
@@ -29,16 +29,20 @@ if (!gotLock) {
     i18nService.initialize(settings.language)
     nativeTheme.themeSource = settings.theme
     const window = createMainWindow(isSmoke)
+    applyWindowTheme(settingsService.snapshot().resolvedTheme)
     createTray(() => { setQuitting(true); app.quit() })
     trayCreated = true
     registerSettingsIpc((snapshot) => {
       nativeTheme.themeSource = snapshot.settings.theme
+      applyWindowTheme(snapshot.resolvedTheme)
       updateWindowTitle()
       rebuildTrayMenu(() => { setQuitting(true); app.quit() })
     })
     nativeTheme.on('updated', () => {
       if (settingsService.get().theme === 'system') {
-        window.webContents.send('settings.updated', settingsService.snapshot())
+        const snapshot = settingsService.snapshot()
+        applyWindowTheme(snapshot.resolvedTheme)
+        window.webContents.send('settings.updated', snapshot)
       }
     })
     if (isSmoke) {

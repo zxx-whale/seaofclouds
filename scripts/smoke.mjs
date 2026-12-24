@@ -19,7 +19,7 @@ if (buildOutputs.some((filePath) => !existsSync(filePath))) {
   if (build.status !== 0) process.exit(build.status ?? 1)
 }
 
-const result = spawnSync('pnpm', ['exec', 'electron', '.', '--smoke'], {
+const result = spawnSync('pnpm', ['exec', 'electron', '.', '--smoke', `--user-data-dir=${join(dataDir, 'user-data')}`], {
   cwd: root,
   env: { ...process.env, SMOKE: '1', SOF_DATA_DIR: dataDir },
   encoding: 'utf8',
