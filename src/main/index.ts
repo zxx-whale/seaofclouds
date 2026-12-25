@@ -112,7 +112,7 @@ if (!gotLock) {
               snapshot &&
               snapshot.settings &&
               ['light', 'dark', 'system'].includes(snapshot.settings.theme) &&
-              ['small', 'standard', 'large'].includes(snapshot.settings.fontSize) &&
+              Number.isInteger(snapshot.settings.fontSize) && snapshot.settings.fontSize >= 10 && snapshot.settings.fontSize <= 24 &&
               ['system', 'zh-CN', 'en-US'].includes(snapshot.settings.language) &&
               ['zh-CN', 'en-US'].includes(snapshot.resolvedLocale) &&
               ['light', 'dark'].includes(snapshot.resolvedTheme),

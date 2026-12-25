@@ -1,11 +1,8 @@
 import { create } from 'zustand';
 import {
-  getModelPrices,
   getUsageSummary,
   queryBalance,
-  saveModelPrices,
   type BalanceQueryResult,
-  type ModelPriceDto,
   type UsageRangeDays,
   type UsageSummaryDto,
 } from '../lib/ipc';
@@ -24,12 +21,6 @@ interface BillingState {
   balanceLoading: boolean;
   balanceError: unknown;
   refreshBalance: () => Promise<void>;
-
-  prices: ModelPriceDto[];
-  pricesLoading: boolean;
-  pricesError: unknown;
-  loadPrices: () => Promise<void>;
-  savePrices: (prices: ModelPriceDto[]) => Promise<ModelPriceDto[]>;
 }
 
 let summaryRequestSeq = 0;
@@ -69,25 +60,5 @@ export const useBillingStore = create<BillingState>()((set, get) => ({
     } catch (err) {
       set({ balanceLoading: false, balanceError: err });
     }
-  },
-
-  prices: [],
-  pricesLoading: false,
-  pricesError: null,
-
-  loadPrices: async () => {
-    set({ pricesLoading: true, pricesError: null });
-    try {
-      const prices = await getModelPrices();
-      set({ prices, pricesLoading: false, pricesError: null });
-    } catch (err) {
-      set({ pricesLoading: false, pricesError: err });
-    }
-  },
-
-  savePrices: async (next) => {
-    const saved = await saveModelPrices(next);
-    set({ prices: saved, pricesError: null });
-    return saved;
   },
 }));

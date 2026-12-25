@@ -148,7 +148,7 @@ it('旧配置补默认值，部分更新保留同组设置，并广播、同步�
     cache: { auto: false, keepDays: 7, maxBytes: 5368709120, dir: '' },
     network: { mode: 'system', host: '', port: 7890 },
     updates: { autoCheck: true, feedUrl: '' },
-    settings: { language: 'zh-CN', theme: 'light', fontSize: 'large' },
+    settings: { language: 'zh-CN', theme: 'light', fontSize: 16 },
     resolvedLocale: 'zh-CN', resolvedTheme: 'light', appVersion: '1.2.3', onboardingDone: false,
     runtime: { agentConcurrency: 3, closeToTray: true, autoStart: false, logLevel: 'info' },
     timeouts: { planMs: 600000, executeMs: 120000, verifyMs: 900000, permissionConfirmMs: 300000 },
@@ -160,7 +160,7 @@ it('旧配置补默认值，部分更新保留同组设置，并广播、同步�
   const snapshot = invoke('settings:update', { runtime: { closeToTray: false, logLevel: 'warn' },
     timeouts: { verifyMs: 180000 }, language: 'en-US', onboardingDone: true })
   expect(snapshot).toMatchObject({
-    settings: { theme: 'system', language: 'en-US', fontSize: 'large' }, resolvedTheme: 'dark',
+    settings: { theme: 'system', language: 'en-US', fontSize: 16 }, resolvedTheme: 'dark',
     runtime: { agentConcurrency: 3, closeToTray: false, autoStart: true, logLevel: 'warn' },
     notifications: { onSuccess: true, onFailure: false, onAwaitingAcceptance: true }, onboardingDone: true,
     timeouts: { executeMs: 120000, verifyMs: 180000 },
@@ -179,8 +179,18 @@ it('旧配置补默认值，部分更新保留同组设置，并广播、同步�
   expect(legacy).toMatchObject({
     runtime: { agentConcurrency: 1 }, timeouts: { executeMs: 90000, planMs: 600000 }, appearance: reloaded.get(),
   })
+  // 字体大小迁移：旧枚举 small/standard/large → 13/14/16
+  const fontSizeOf = (fontSize: unknown) =>
+    appConfigSchema.parse({ schemaVersion: 1, appearance: { language: 'zh-CN', theme: 'light', fontSize } })
+      .appearance.fontSize
+  expect(fontSizeOf('small')).toBe(13)
+  expect(fontSizeOf('standard')).toBe(14)
+  expect(fontSizeOf('large')).toBe(16)
+  // 超时取消 1440 分钟上限，大值可用；小于 1 分钟 / 非整数仍被拒
+  expect(settingsPatchSchema.safeParse({ timeouts: { executeMs: 86400001 } }).success).toBe(true)
   for (const patch of [{ runtime: { agentConcurrency: 11 } }, { runtime: { logLevel: 'none' } },
-    { timeouts: { planMs: 59999 } }, { timeouts: { executeMs: 86400001 } }]) {
+    { timeouts: { planMs: 59999 } }, { timeouts: { planMs: 0 } }, { timeouts: { planMs: -60000 } },
+    { timeouts: { planMs: 60000.5 } }, { fontSize: 9 }, { fontSize: 25 }, { fontSize: 12.5 }]) {
     expect(settingsPatchSchema.safeParse(patch).success).toBe(false)
   }
 })

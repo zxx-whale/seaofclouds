@@ -18,7 +18,7 @@ win:
   forceCodeSigning: false
   target:
     - nsis
-  icon: assets/placeholder/icon.png
+  icon: assets/branding/icon.png
 nsis:
   oneClick: false
   perMachine: false

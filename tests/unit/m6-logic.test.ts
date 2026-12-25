@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -44,7 +44,6 @@ afterEach(() => {
 
 const now = () => new Date(2026, 0, 2, 12)
 const date = (offset = 0) => new Date(2026, 0, 2 + offset)
-const price = { model: 'alpha', input: 2, output: 4, cached: 0.5 }
 
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), 'sof-m6-'))
@@ -95,7 +94,7 @@ describe('本地自然日用量', () => {
       record(new Date(+date(1) - 1))
       record(date(1), 'tomorrow')
       const summary = usage.summary(days)
-      expect(summary).toMatchObject({ days, from, to: '2026-01-02', total: 2, hasData: true, cost: null, unpricedModels: ['alpha'] })
+      expect(summary).toMatchObject({ days, from, to: '2026-01-02', total: 2, hasData: true })
       expect(summary.dates).toHaveLength(days)
       expect(summary.dates).toEqual([...new Set(summary.dates)].sort())
       expect(summary.series).toHaveLength(1)
@@ -106,7 +105,6 @@ describe('本地自然日用量', () => {
 
   it('同日合并、跨模型排序，缓存仅计费，按去空格后的模型名精确匹配', () => {
     const { usage, record } = fixture()
-    usage.saveModelPrices([price, { ...price, model: 'beta' }])
     record(date(-2), ' alpha ', 10, 20, 50)
     record(date(-2), 'alpha', 5, 5, 10)
     record(date(), 'alpha', 2, 1, 0)
@@ -115,63 +113,26 @@ describe('本地自然日用量', () => {
     record(date(), 'ALPHA')
     const result = usage.summary(3)
     expect(result).toMatchObject({ dates: ['2025-12-31', '2026-01-01', '2026-01-02'],
-      input: 21, output: 27, cached: 160, total: 48, unpricedModels: ['gamma', 'ALPHA'] })
+      input: 21, output: 27, cached: 160, total: 48 })
     expect(result.series.map(s => s.model)).toEqual(['alpha', 'beta', 'gamma', 'ALPHA'])
-    expect(result.series[0]).toMatchObject({ input: 17, output: 26, cached: 60, total: 43, cost: 168 / 1e6 })
+    expect(result.series[0]).toMatchObject({ input: 17, output: 26, cached: 60, total: 43 })
     expect(result.series[0].points).toEqual([
       { date: '2025-12-31', input: 15, output: 25, cached: 60, total: 40 },
       { date: '2026-01-01', input: 0, output: 0, cached: 0, total: 0 },
       { date: '2026-01-02', input: 2, output: 1, cached: 0, total: 3 },
     ])
-    expect(result.series[2].cost).toBeNull()
-    expect(result.cost).toBeCloseTo(172 / 1e6, 12)
   })
 
-  it('区分空数据、零用量、零费用，拒绝非契约天数', () => {
+  it('区分空数据与零用量，拒绝非契约天数', () => {
     const { usage, record } = fixture()
     for (const days of [0, 2, 31, 1.5, '7', null, NaN]) {
       expect(() => usage.summary(days)).toThrow(expect.objectContaining({ code: 'usage.invalidInput' }))
     }
-    expect(usage.summary(1)).toMatchObject({ series: [], hasData: false, cost: null, total: 0, unpricedModels: [] })
+    expect(usage.summary(1)).toMatchObject({ series: [], hasData: false, total: 0 })
     record(date(), '  ', 0)
-    expect(usage.summary(1)).toMatchObject({ hasData: true, total: 0, cost: null, unpricedModels: ['unknown'] })
-    usage.saveModelPrices([{ ...price, model: 'unknown' }])
-    expect(usage.summary(1).cost).toBe(0)
+    expect(usage.summary(1)).toMatchObject({ hasData: true, total: 0, series: [expect.objectContaining({ model: 'unknown' })] })
   })
 
-  it('配置目录为外部目录链接时拒绝读写', () => {
-    const { usage, dir } = fixture()
-    const other = mkdtempSync(join(tmpdir(), 'sof-m6-other-'))
-    cleanup.push(() => rmSync(other, { recursive: true, force: true }))
-    const file = join(other, 'models.json')
-    const original = JSON.stringify([price])
-    writeFileSync(file, original)
-    symlinkSync(other, join(dir, 'config'), 'junction')
-    expect(usage.getModelPrices()).toEqual([])
-    expect(() => usage.saveModelPrices([])).toThrow('Invalid model prices path')
-    expect(readFileSync(file, 'utf8')).toBe(original)
-  })
-
-  it('单价净化后保存，非法输入不覆盖文件，损坏或重复时安全回退', () => {
-    const { usage, dir } = fixture()
-    const file = join(dir, 'config', 'models.json')
-    expect(usage.getModelPrices()).toEqual([])
-    const rows = [{ ...price, cached: 0 }]
-    expect(usage.saveModelPrices([{ model: ' alpha ', input: 2, output: 4, ignore: true }])).toEqual(rows)
-    expect(readFileSync(file, 'utf8').trim()).toBe(JSON.stringify(rows, null, 2))
-    const duplicate = [price, { ...price, model: ' ALPHA ' }]
-    for (const bad of [null, duplicate, [{ ...price, model: ' ' }], [{ ...price, model: 'a'.repeat(121) }],
-      [{ ...price, input: -1 }], [{ ...price, output: 1e6 + 1 }], [{ ...price, cached: Infinity }],
-      Array.from({ length: 201 }, (_, i) => ({ ...price, model: String(i) }))]) {
-      expect(() => usage.saveModelPrices(bad)).toThrow(expect.objectContaining({ code: 'usage.invalidPrices' }))
-    }
-    expect(usage.getModelPrices()).toEqual(rows)
-    for (const text of ['{', '{}', JSON.stringify(duplicate)]) {
-      writeFileSync(file, text)
-      expect(usage.getModelPrices()).toEqual([])
-    }
-    expect(usage.saveModelPrices([])).toEqual([])
-  })
 })
 
 describe('服务端余额', () => {
@@ -484,7 +445,7 @@ it('余额阈值默认 20，关闭、部分更新和重新加载保持一致，�
     shortcuts: { submitDemand: DEFAULT_SUBMIT_SHORTCUT } })
 })
 
-it('preload 四通道经 IPC 往返，校验错误与底层异常仅返回契约错误码', async () => {
+it('preload 双通道经 IPC 往返，校验错误与底层异常仅返回契约错误码', async () => {
   const { db } = fixture()
   registerUsageIpc(db)
   const handlers = new Map(vi.mocked(ipcMain.handle).mock.calls)
@@ -494,14 +455,11 @@ it('preload 四通道经 IPC 往返，校验错误与底层异常仅返回契约
   await import('../../src/preload/index')
   const { usage } = vi.mocked(contextBridge.exposeInMainWorld).mock.calls[0][1] as SeaOfCloudsApi
   expect(await usage.summary(3)).toMatchObject({ ok: true, data: { days: 3, hasData: false } })
-  expect(await usage.saveModelPrices([price])).toEqual({ ok: true, data: [price] })
-  expect(await usage.getModelPrices()).toEqual({ ok: true, data: [price] })
   expect(await usage.balanceQuery()).toMatchObject({ ok: true, data: { items: [] } })
   expect(vi.mocked(ipcRenderer.invoke).mock.calls).toEqual([
-    ['usage:summary', 3], ['usage:modelPrices:save', [price]], ['usage:modelPrices:get'], ['balance:query'],
+    ['usage:summary', 3], ['balance:query'],
   ])
   expect(await usage.summary(2)).toEqual({ ok: false, error: { code: 'usage.invalidInput' } })
-  expect(await usage.saveModelPrices([price, price])).toEqual({ ok: false, error: { code: 'usage.invalidPrices' } })
   vi.spyOn(UsageService.prototype, 'summary').mockImplementationOnce(() => { throw new Error('private') })
   vi.spyOn(BalanceService.prototype, 'queryAll').mockRejectedValueOnce(new Error('private'))
   expect(await usage.summary(1)).toEqual({ ok: false, error: { code: 'unknown' } })

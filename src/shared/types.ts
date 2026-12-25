@@ -28,7 +28,7 @@ export interface UpdateStateDto {
   releaseNotes?: string
   percent?: number
   error?: string
-  reason?: 'dev' | 'no-feed' | 'invalid-feed'
+  reason?: 'dev' | 'invalid-feed'
 }
 export type CacheCategory = 'logs' | 'sessions' | 'responses' | 'artifacts'
 export interface CacheCategoryDto { key: CacheCategory; bytes: number; files: number }
@@ -92,7 +92,7 @@ export interface ProviderPreset {
 }
 
 export type AppErrorCode =
-  | 'usage.invalidInput' | 'usage.invalidPrices' | 'balance.queryFailed'
+  | 'usage.invalidInput' | 'balance.queryFailed'
   | 'automation.invalidInput'
   | 'automation.invalidRule'
   | 'automation.notFound'
@@ -416,18 +416,13 @@ export interface UsagePointDto { date: string; input: number; output: number; ca
 export interface UsageSeriesDto {
   model: string; points: UsagePointDto[]
   input: number; output: number; cached: number; total: number
-  cost: number | null
 }
 export interface UsageSummaryDto {
   days: UsageRangeDays; from: string; to: string; dates: string[]
   series: UsageSeriesDto[]
   input: number; output: number; cached: number; total: number
-  cost: number | null // 仅合计可计价的模型，无可计价数据时为 null
-  unpricedModels: string[]
   hasData: boolean
 }
-/** 每百万 tokens 的人民币单价。 */
-export interface ModelPriceDto { model: string; input: number; output: number; cached: number }
 export type BalanceStatus = 'ok' | 'unsupported' | 'failed'
 export interface BalanceItemDto {
   providerId: string; providerName: string; status: BalanceStatus

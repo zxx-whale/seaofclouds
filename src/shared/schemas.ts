@@ -9,7 +9,11 @@ export const agentRolesSchema = z.array(z.enum(AGENT_ROLES)).transform(roles => 
 
 export const appSettingsSchema = z.object({
   theme: z.enum(['light', 'dark', 'system']),
-  fontSize: z.enum(['small', 'standard', 'large']),
+  // 旧配置 small/standard/large 迁移为 13/14/16，新输入为 10–24 的整数。
+  fontSize: z.union([
+    z.enum(['small', 'standard', 'large']).transform(value => ({ small: 13, standard: 14, large: 16 }[value])),
+    z.number().int().min(10).max(24),
+  ]),
   language: z.enum(['system', 'zh-CN', 'en-US']),
 })
 
@@ -24,7 +28,7 @@ const runtime = z.object({
   autoStart: z.boolean().default(false),
   logLevel: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 })
-const stageMs = z.number().int().min(60000).max(86400000)
+const stageMs = z.number().int().min(60000)
 const timeouts = z.object({
   planMs: stageMs.default(600000),
   executeMs: stageMs.default(3600000),
@@ -79,24 +83,19 @@ const validateUpdates = (value: { feedUrl?: string }, ctx: z.RefinementCtx) => {
 }
 const updates = updatesBase.superRefine(validateUpdates)
 export const updateSettingsSchema = updates
-const price = z.number().finite().min(0).max(1e6)
 export const cacheSettingsSchema = z.object({
   auto: z.boolean().default(false),
   keepDays: z.number().int().min(1).max(3650).default(7),
   maxBytes: z.number().int().min(1048576).max(1e13).default(5368709120),
   dir: z.string().trim().max(1000).refine(value => value === '' || /^(?:[A-Za-z]:[\\/]|\\\\|\/)/.test(value)).default(''),
 })
-export const modelPricesSchema = z.array(z.object({
-  model: z.string().trim().min(1).max(120),
-  input: price, output: price, cached: price.default(0),
-})).max(200).refine(rows => new Set(rows.map(row => row.model.toLowerCase())).size === rows.length)
-
 export const appConfigSchema = z.object({
   cache: cacheSettingsSchema.default({}),
   balance: balance.default({ warnThreshold: 20 }),
   shortcuts: shortcuts.default({ submitDemand: DEFAULT_SUBMIT_SHORTCUT }),
   schemaVersion: z.literal(1),
-  appearance: appSettingsSchema,
+  // 仅字号一项按 catch 回退，不重置外观其它字段或其它分组。
+  appearance: appSettingsSchema.extend({ fontSize: appSettingsSchema.shape.fontSize.catch(14) }),
   notifications: notifications.default({}),
   // M3 允许更宽的数值范围。升级时仅恢复越界项，不重置外观或其它分组。
   runtime: runtime.extend({ agentConcurrency: runtime.shape.agentConcurrency.catch(1) }).default({}),

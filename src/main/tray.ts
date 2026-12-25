@@ -14,8 +14,7 @@ export function getTray(): Tray | null {
 }
 
 export function createTray(onQuit: () => void, schedules: Schedules): Tray {
-  // shortcut: 待替换为正式 logo（assets/branding）
-  const icon = nativeImage.createFromPath(join(app.getAppPath(), 'assets', 'placeholder', 'icon.png'))
+  const icon = nativeImage.createFromPath(join(app.getAppPath(), 'assets', 'branding', 'tray.png'))
   tray = new Tray(icon)
   tray.setToolTip(translate(i18nService.getLocale(), 'app.name'))
   rebuildTrayMenu(onQuit, schedules)

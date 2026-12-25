@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <rect x="110" y="80" width="180" height="180" rx="40" fill="#17181C"/>
+  <text x="200" y="214" text-anchor="middle" font-family="'Space Mono','Inter','Microsoft YaHei',sans-serif" font-size="122" font-weight="700" fill="#FFFFFF">S</text>
+  <circle cx="248" cy="140" r="8" fill="#0EA5A5"/>
+  <line x1="140" y1="292" x2="260" y2="292" stroke="#0EA5A5" stroke-width="4" stroke-linecap="round"/>
+  <text x="200" y="336" text-anchor="middle" font-family="'Noto Sans SC','PingFang SC','Microsoft YaHei',sans-serif" font-size="24" font-weight="700" fill="#17181C">云海</text>
+  <text x="200" y="360" text-anchor="middle" font-family="'Space Mono','Consolas',monospace" font-size="12" letter-spacing="4" fill="#8A9099">SEAOFCLOUDS</text>
+</svg>

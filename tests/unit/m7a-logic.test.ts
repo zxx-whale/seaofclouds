@@ -91,6 +91,7 @@ describe('M7a backup and settings schemas', () => {
     expect(summary.includesConfig).toBe(true)
     const { gunzipSync } = await import('node:zlib'), json = gunzipSync(readFileSync(backup)).toString('utf8')
     expect(json).not.toContain('ciphertext-secret'); expect(json).not.toContain('"provider_secrets"')
+    expect(json).not.toContain('modelPrices')
     db.prepare("DELETE FROM projects WHERE id='project'").run()
     await service.importBackup(backup)
     expect(db.prepare("SELECT id FROM projects WHERE id='project'").get()).toBeTruthy()
@@ -110,6 +111,21 @@ describe('M7a backup and settings schemas', () => {
     await expect(service.importBackup(tooLarge)).rejects.toMatchObject({ code: 'backup.invalidFile' })
     expect(cacheSettingsSchema.safeParse({ auto: false, keepDays: 0, maxBytes: 5, dir: '' }).success).toBe(false)
     expect(settingsPatchSchema.safeParse({ cache: { dir: 'relative/path' } }).success).toBe(false)
+    db.close()
+  })
+
+  it('ignores a legacy modelPrices field when importing an old backup', async () => {
+    const dataDir = dir(), db = memoryDb(), service = new BackupService(db, { dataDir })
+    const { gzipSync } = await import('node:zlib'), input = join(dataDir, 'legacy.json.gz')
+    const envelope = { format: 'seaofclouds-backup', version: 1, exportedAt: new Date().toISOString(), config: defaultAppConfig,
+      modelPrices: [{ model: 'alpha', input: 2, output: 4, cached: 0.5 }], providers: [],
+      tables: { projects: [{ id: 'legacy', name: 'Legacy', path: '/tmp/legacy', created_at: 'now', updated_at: 'now' }] } }
+    writeFileSync(input, gzipSync(Buffer.from(JSON.stringify(envelope))))
+    const summary = await service.importBackup(input)
+    expect(summary.includesConfig).toBe(true)
+    expect(db.prepare("SELECT id FROM projects WHERE id='legacy'").get()).toBeTruthy()
+    // 程序不再读写 models.json：旧备份里的单价字段被忽略且不落盘。
+    expect(existsSync(join(dataDir, 'config', 'models.json'))).toBe(false)
     db.close()
   })
 

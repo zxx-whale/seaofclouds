@@ -13,12 +13,10 @@ export function registerUsageIpc(db: Database.Database): void {
   const handle = <T>(work: () => T): ApiResult<T> => {
     try { return ok(work()) } catch (error) {
       const code = errorCode(error)
-      return fail(code === 'usage.invalidInput' || code === 'usage.invalidPrices' ? code : 'unknown')
+      return fail(code === 'usage.invalidInput' ? code : 'unknown')
     }
   }
   ipcMain.handle(M6_CHANNELS.usageSummary, (_event, days: unknown) => handle(() => usage.summary(days)))
-  ipcMain.handle(M6_CHANNELS.modelPricesGet, () => handle(() => usage.getModelPrices()))
-  ipcMain.handle(M6_CHANNELS.modelPricesSave, (_event, prices: unknown) => handle(() => usage.saveModelPrices(prices)))
   ipcMain.handle(M6_CHANNELS.balanceQuery, async () => {
     try {
       const result = await balance.queryAll()

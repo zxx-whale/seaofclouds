@@ -80,11 +80,17 @@ describe('M7b updater 状态机', () => {
     return { service, states }
   }
 
-  it('开发环境和无更新源明确禁用', async () => {
+  it('开发环境返回 dev、非法 feed 返回 invalid-feed，打包版空 feedUrl 交给 app-update.yml', async () => {
     expect((await make(false).service.check()).reason).toBe('dev')
-    expect((await make(true, '').service.start()).reason).toBe('no-feed')
     expect((await make(true, 'file:///tmp/feed').service.check()).reason).toBe('invalid-feed')
     expect(mocks.autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+    // 打包版 feedUrl 为空：不调用 setFeedURL，交给 electron-builder 生成的 app-update.yml，仍允许检查更新。
+    expect((await make(true, '').service.check()).reason).toBeUndefined()
+    expect(mocks.autoUpdater.setFeedURL).not.toHaveBeenCalled()
+    expect(mocks.autoUpdater.checkForUpdates).toHaveBeenCalled()
+    // 非空且合法的 feed 仍走手动覆盖并调用 setFeedURL。
+    expect((await make(true, 'https://updates.example.com/feed').service.check()).status).not.toBe('disabled')
+    expect(mocks.autoUpdater.setFeedURL).toHaveBeenCalled()
   })
 
   it('覆盖检查、可用、下载、完成、安装和并发检查', async () => {

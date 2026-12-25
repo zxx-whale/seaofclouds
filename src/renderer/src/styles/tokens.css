@@ -130,16 +130,3 @@ html[lang='en-US'] {
   --lh-list: 1.4;
   --lh-caption: 1.4;
 }
-
-/* Font size setting affects body/list/log text; headings keep fixed sizes (plan §5.3) */
-html[data-font-size='small'] {
-  --fs-body: 13px;
-}
-
-html[data-font-size='standard'] {
-  --fs-body: 14px;
-}
-
-html[data-font-size='large'] {
-  --fs-body: 16px;
-}

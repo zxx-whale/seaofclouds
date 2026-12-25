@@ -22,7 +22,6 @@ import type {
   AutomationStatus,
   BalanceItemDto,
   BalanceQueryResult,
-  ModelPriceDto,
   UsageRangeDays,
   UsageSummaryDto,
   FlowRunDto,
@@ -72,7 +71,6 @@ export type {
   AutomationStatus,
   BalanceItemDto,
   BalanceQueryResult,
-  ModelPriceDto,
   UsageRangeDays,
   UsageSummaryDto,
   FlowRunDto,
@@ -433,8 +431,6 @@ interface M5Bridge {
 interface UsageSection {
   summary(days: number): Promise<ApiResult<UsageSummaryDto>>;
   balanceQuery(): Promise<ApiResult<BalanceQueryResult>>;
-  getModelPrices(): Promise<ApiResult<ModelPriceDto[]>>;
-  saveModelPrices(prices: ModelPriceDto[]): Promise<ApiResult<ModelPriceDto[]>>;
 }
 
 interface M6Bridge {
@@ -530,7 +526,6 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'automation.appCrash': 'errors.automation.appCrash',
   'automation.skipped': 'errors.automation.skipped',
   'usage.invalidInput': 'errors.usage.invalidInput',
-  'usage.invalidPrices': 'errors.usage.invalidPrices',
   'balance.queryFailed': 'errors.balance.queryFailed',
   'cache.invalidDir': 'errors.cache.invalidDir',
   'cache.cleanFailed': 'errors.cache.cleanFailed',
@@ -636,7 +631,7 @@ export function onSettingsUpdated(cb: (snap: SettingsSnapshot) => void): () => v
 export function applySettingsSnapshot(snap: SettingsSnapshot): void {
   const root = document.documentElement;
   root.dataset.theme = snap.resolvedTheme;
-  root.dataset.fontSize = snap.settings.fontSize;
+  root.style.setProperty('--fs-body', `${snap.settings.fontSize}px`);
   root.lang = snap.resolvedLocale;
 }
 
@@ -1009,14 +1004,6 @@ export async function getUsageSummary(days: number): Promise<UsageSummaryDto> {
 
 export async function queryBalance(): Promise<BalanceQueryResult> {
   return unwrapResult(await getUsageSection().balanceQuery());
-}
-
-export async function getModelPrices(): Promise<ModelPriceDto[]> {
-  return unwrapResult(await getUsageSection().getModelPrices());
-}
-
-export async function saveModelPrices(prices: ModelPriceDto[]): Promise<ModelPriceDto[]> {
-  return unwrapResult(await getUsageSection().saveModelPrices(prices));
 }
 
 function getM7(): Partial<M7Bridge> {

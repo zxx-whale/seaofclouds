@@ -67,7 +67,7 @@ export class UpdaterService {
     autoUpdater.on('error', (error: Error) => this.setState({ status: 'error', error: redact(error instanceof Error ? error.message : String(error)).slice(0, 200), reason: undefined }))
   }
 
-  private disabled(reason: 'dev' | 'no-feed' | 'invalid-feed'): UpdateStateDto {
+  private disabled(reason: 'dev' | 'invalid-feed'): UpdateStateDto {
     return this.setState({ status: 'disabled', reason, error: undefined, version: undefined, releaseNotes: undefined, percent: undefined })
   }
 
@@ -76,10 +76,11 @@ export class UpdaterService {
     return { autoCheck: Boolean(settings.autoCheck), feedUrl: String(settings.feedUrl ?? '').trim() }
   }
 
-  private configure(): 'ok' | 'dev' | 'no-feed' | 'invalid-feed' {
+  private configure(): 'ok' | 'dev' | 'invalid-feed' {
     if (!this.config.isPackaged()) return 'dev'
     const feedUrl = this.settings().feedUrl
-    if (!feedUrl) return 'no-feed'
+    // 打包版无自定义 feed 时交给 electron-updater 读取 electron-builder.yml 生成的 app-update.yml。
+    if (!feedUrl) return 'ok'
     if (!validFeedUrl(feedUrl)) return 'invalid-feed'
     autoUpdater.setFeedURL({ provider: 'generic', url: feedUrl })
     autoUpdater.autoDownload = false

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Button, Input, Switch, useToast } from '../ui';
+import { Button, Switch, useToast } from '../ui';
 import { useT } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../../../shared/i18n';
 import {
@@ -17,26 +17,8 @@ import {
 } from '../../lib/ipc';
 import { useSettingsStore } from '../../stores/settingsStore';
 
-function isValidFeedUrl(value: string): boolean {
-  if (value === '') return true;
-  if (value.length > 500 || /\s/.test(value)) return false;
-  if (value.includes('?') || value.includes('#')) return false;
-  try {
-    const url = new URL(value);
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-    if (!url.hostname) return false;
-    if (url.username || url.password) return false;
-    if (url.search || url.hash) return false;
-    if (value.endsWith('?') || value.endsWith('#')) return false;
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 const DISABLED_REASON_KEYS: Record<string, MessageKey> = {
   dev: 'settings.updates.disabled.dev',
-  'no-feed': 'settings.updates.disabled.noFeed',
   'invalid-feed': 'settings.updates.disabled.invalidFeed',
 };
 
@@ -47,17 +29,11 @@ export function UpdatesSection() {
   const update = useSettingsStore((s) => s.update);
   const updates = updatesSettingsOf(snapshot);
 
-  const [feedText, setFeedText] = useState(updates.feedUrl);
-  const [feedError, setFeedError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateStateDto | null>(null);
   const [checkBusy, setCheckBusy] = useState(false);
   const [downloadBusy, setDownloadBusy] = useState(false);
   const [installBusy, setInstallBusy] = useState(false);
-
-  useEffect(() => {
-    setFeedText(updates.feedUrl);
-  }, [updates.feedUrl]);
 
   useEffect(() => {
     let alive = true;
@@ -94,25 +70,10 @@ export function UpdatesSection() {
     }
   };
 
+  // feedUrl 界面已隐藏，保存开关时必须回带当前值，避免把它覆盖为空。
   const handleAutoCheck = async (checked: boolean) => {
     if (saving) return;
-    await saveUpdates({ ...updates, autoCheck: checked });
-  };
-
-  const commitFeed = async () => {
-    if (saving) return;
-    const trimmed = feedText.trim();
-    if (!isValidFeedUrl(trimmed)) {
-      setFeedError(true);
-      return;
-    }
-    setFeedError(false);
-    if (trimmed === updates.feedUrl) {
-      setFeedText(updates.feedUrl);
-      return;
-    }
-    const ok = await saveUpdates({ ...updates, feedUrl: trimmed });
-    setFeedText(ok ? trimmed : updates.feedUrl);
+    await saveUpdates({ autoCheck: checked, feedUrl: updates.feedUrl });
   };
 
   const handleCheck = async () => {
@@ -271,58 +232,31 @@ export function UpdatesSection() {
                 version: snapshot?.appVersion ?? '',
               })}
             </span>
-          </div>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => void handleCheck()}
-            disabled={checking}
-          >
-            <RefreshCw
-              size={14}
-              strokeWidth={1.5}
-              className={checking ? 'is-spinning' : undefined}
-              aria-hidden="true"
-            />
-            {checking ? t('settings.updates.checking') : t('settings.updates.check')}
-          </Button>
-        </div>
-
-        <div className="settings-row">
-          <div className="settings-row-label">
-            <span className="settings-label">{t('settings.updates.autoCheck')}</span>
             <span className="settings-hint">{t('settings.updates.autoCheck.desc')}</span>
           </div>
-          <Switch
-            checked={updates.autoCheck}
-            onCheckedChange={(checked) => void handleAutoCheck(checked)}
-            aria-label={t('settings.updates.autoCheck')}
-            disabled={saving}
-          />
-        </div>
-
-        <div className="settings-row settings-row--stack">
-          <Input
-            label={t('settings.updates.feedUrl')}
-            value={feedText}
-            placeholder="https://updates.example.com/seaofclouds"
-            autoComplete="off"
-            spellCheck={false}
-            disabled={saving}
-            hint={feedError ? undefined : t('settings.updates.feedUrl.desc')}
-            error={feedError ? t('settings.updates.feedUrl.invalid') : undefined}
-            onChange={(event) => {
-              setFeedText(event.target.value);
-              if (feedError) setFeedError(false);
-            }}
-            onBlur={() => void commitFeed()}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                void commitFeed();
-              }
-            }}
-          />
+          <div className="page-toolbar-actions">
+            <span className="settings-label">{t('settings.updates.autoCheck')}</span>
+            <Switch
+              checked={updates.autoCheck}
+              onCheckedChange={(checked) => void handleAutoCheck(checked)}
+              aria-label={t('settings.updates.autoCheck')}
+              disabled={saving}
+            />
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleCheck()}
+              disabled={checking}
+            >
+              <RefreshCw
+                size={14}
+                strokeWidth={1.5}
+                className={checking ? 'is-spinning' : undefined}
+                aria-hidden="true"
+              />
+              {checking ? t('settings.updates.checking') : t('settings.updates.check')}
+            </Button>
+          </div>
         </div>
 
         <div className="settings-row settings-row--stack">

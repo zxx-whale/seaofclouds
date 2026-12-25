@@ -1,10 +1,9 @@
-import { readFileSync, writeFileSync, mkdirSync, lstatSync, renameSync, chmodSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { readFileSync, writeFileSync, mkdirSync, lstatSync, chmodSync } from 'node:fs'
 import { join } from 'node:path'
 import { gzipSync, gunzipSync } from 'node:zlib'
 import type Database from 'better-sqlite3'
 import { dialog } from 'electron'
-import { appConfigSchema, modelPricesSchema } from '../../shared/schemas'
+import { appConfigSchema } from '../../shared/schemas'
 import type { BackupSummary } from '../../shared/types'
 import { getDataDir } from '../db'
 import { settingsService } from './settingsService'
@@ -12,7 +11,7 @@ import { settingsService } from './settingsService'
 const tables = ['projects', 'demands', 'plans', 'attempts', 'acceptance_reports', 'file_changes', 'usage_records', 'scheduled_jobs', 'flow_templates'] as const
 const order = ['projects', 'demands', 'plans', 'attempts', 'acceptance_reports', 'file_changes', 'usage_records', 'scheduled_jobs', 'flow_templates'] as const
 const maxCompressed = 20 * 1024 * 1024, maxExpanded = 100 * 1024 * 1024
-type Envelope = { format: 'seaofclouds-backup'; version: 1; exportedAt: string; config: unknown; modelPrices: unknown; providers: unknown; tables: Record<string, unknown> }
+type Envelope = { format: 'seaofclouds-backup'; version: 1; exportedAt: string; config: unknown; providers: unknown; tables: Record<string, unknown> }
 function fail(code: string): never { throw Object.assign(new Error(code), { code }) }
 
 export class BackupService {
@@ -26,9 +25,7 @@ export class BackupService {
     try {
       const providers = this.db.prepare('SELECT id,name,kind,protocol,base_url,model,enabled,env_map_json,created_at,updated_at FROM providers').all()
       const rows = Object.fromEntries(tables.map(table => [table, this.db.prepare(`SELECT * FROM ${table}`).all()]))
-      const modelPath = this.path('models.json')
-      const modelPrices = lstatSync(modelPath, { throwIfNoEntry: false })?.isFile() ? JSON.parse(readFileSync(modelPath, 'utf8')) : []
-      const envelope: Envelope = { format: 'seaofclouds-backup', version: 1, exportedAt: new Date().toISOString(), config: this.currentConfig(), modelPrices, providers, tables: rows }
+      const envelope: Envelope = { format: 'seaofclouds-backup', version: 1, exportedAt: new Date().toISOString(), config: this.currentConfig(), providers, tables: rows }
       const json = JSON.stringify(envelope)
       if (/"(?:ciphertext|apiKey)"\s*:|\bsk-[\w-]{6,}/i.test(json)) fail('backup.invalidFile')
       mkdirSync(join(this.dataDir(), 'config'), { recursive: true })
@@ -64,8 +61,8 @@ export class BackupService {
         if (!(tables as readonly string[]).includes(key)) fail('backup.invalidFile')
       }
       if (envelope.providers.some(row => !row || typeof row !== 'object' || Array.isArray(row))) fail('backup.invalidFile')
-      const config = appConfigSchema.safeParse(envelope.config), prices = modelPricesSchema.safeParse(envelope.modelPrices)
-      if (!config.success || !prices.success) fail('backup.invalidFile')
+      const config = appConfigSchema.safeParse(envelope.config)
+      if (!config.success) fail('backup.invalidFile')
       const counts: Record<string, number> = {}
       const transaction = this.db.transaction(() => {
         for (const table of order) {
@@ -101,14 +98,6 @@ export class BackupService {
         notifications: config.data.notifications, runtime: config.data.runtime, timeouts: config.data.timeouts,
         onboardingDone: config.data.onboardingDone, cache: { ...config.data.cache, dir: importedCacheDir } })
       this.config.onSettings?.()
-      const modelPath = this.path('models.json')
-      mkdirSync(join(this.dataDir(), 'config'), { recursive: true })
-      const oldModelInfo = lstatSync(modelPath, { throwIfNoEntry: false })
-      if (oldModelInfo?.isSymbolicLink() || oldModelInfo?.isDirectory()) fail('backup.importFailed')
-      const tempPath = modelPath + '.m7a-' + randomUUID()
-      writeFileSync(tempPath, `${JSON.stringify(prices.data, null, 2)}\n`, { mode: 0o600, flag: 'wx' })
-      renameSync(tempPath, modelPath)
-      chmodSync(modelPath, 0o600)
       return { path: target, counts, includesConfig: true }
     } catch (error) { if ((error as { code?: string }).code === 'backup.invalidFile') throw error; fail('backup.importFailed') }
   }

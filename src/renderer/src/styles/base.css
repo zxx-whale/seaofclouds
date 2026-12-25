@@ -135,6 +135,9 @@ ul {
 
 .sidebar-brand {
   padding: 8px 8px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 14px;
   font-weight: 600;
   line-height: 1.4;
@@ -143,6 +146,12 @@ ul {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.sidebar-brand-logo {
+  width: 20px;
+  height: 20px;
+  flex: none;
 }
 
 .sidebar-nav {
@@ -3918,17 +3927,6 @@ ul {
   font-variant-numeric: tabular-nums;
 }
 
-.usage-stat--cost {
-  color: var(--accent-text);
-}
-
-.usage-unpriced-hint {
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--warning);
-  overflow-wrap: anywhere;
-}
-
 .usage-chart-card {
   padding: 16px;
   background: var(--bg-surface-1);
@@ -4155,73 +4153,6 @@ ul {
 .settings-row--stack {
   flex-direction: column;
   align-items: stretch;
-}
-
-.model-prices {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 100%;
-  min-width: 0;
-}
-
-.model-prices-head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.model-prices-empty {
-  margin: 0;
-}
-
-.model-prices-table {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  overflow-x: auto;
-}
-
-.model-prices-row {
-  display: grid;
-  grid-template-columns: minmax(140px, 1.6fr) repeat(3, minmax(84px, 1fr)) 32px;
-  align-items: center;
-  gap: 8px;
-  min-width: 520px;
-}
-
-.model-prices-row--head {
-  font-size: var(--fs-caption);
-  line-height: var(--lh-caption);
-  color: var(--text-muted);
-}
-
-.model-prices-input {
-  width: 100%;
-  min-width: 0;
-  height: 34px;
-  padding: 0 8px;
-}
-
-.model-prices-input--num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-
-.model-prices-remove {
-  color: var(--text-muted);
-}
-
-.model-prices-remove:hover {
-  color: var(--danger);
-}
-
-.model-prices-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 @media (prefers-reduced-motion: reduce) {

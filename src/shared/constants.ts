@@ -38,14 +38,13 @@ export type AgentKind = (typeof AGENT_KINDS)[number]
 
 export const DEFAULT_SETTINGS = {
   theme: 'dark',
-  fontSize: 'standard',
+  fontSize: 14,
   language: 'system',
 } as const
 
 export type Theme = keyof typeof THEME_VALUES
 export const THEME_VALUES = { light: true, dark: true, system: true } as const
-export type FontSize = keyof typeof FONT_SIZE_VALUES
-export const FONT_SIZE_VALUES = { small: true, standard: true, large: true } as const
+export type FontSize = number
 export type AppLanguage = 'system' | 'zh-CN' | 'en-US'
 
 export const STATUS_VALUES = ['PENDING', 'PLAN_REVIEW', 'RUNNING', 'AWAITING_ACCEPTANCE', 'SUCCESS', 'FAILED', 'ABORTED'] as const
@@ -74,8 +73,6 @@ export const M5_EVENT = 'automation.updated' as const
 export const M6_CHANNELS = {
   usageSummary: 'usage:summary',
   balanceQuery: 'balance:query',
-  modelPricesGet: 'usage:modelPrices:get',
-  modelPricesSave: 'usage:modelPrices:save',
 } as const
 
 export const M7_CHANNELS = {

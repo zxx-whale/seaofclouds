@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { Button, Dialog, SegmentedControl, Switch, useToast } from '../../components/ui';
 import { CacheSettingsRows } from '../../components/cache/CacheSettingsRows';
-import { ModelPricesEditor } from '../../components/settings/ModelPricesEditor';
 import { NetworkSettingsSection } from '../../components/settings/NetworkSettingsSection';
+import { NumberSetting } from '../../components/settings/NumberSetting';
 import { ShortcutRecorder } from '../../components/settings/ShortcutRecorder';
 import { UpdatesSection } from '../../components/settings/UpdatesSection';
 import { DEFAULT_SUBMIT_SHORTCUT } from '../../../../shared/shortcuts';
@@ -16,7 +15,6 @@ import {
   exportDiagnostics,
   getSettings,
   type AppLanguage,
-  type FontSize,
   type SettingsPatch,
   type Theme,
 } from '../../lib/ipc';
@@ -32,18 +30,6 @@ const THEME_OPTIONS: readonly { value: Theme; labelKey: 'theme.light' | 'theme.d
   { value: 'light', labelKey: 'theme.light' },
   { value: 'dark', labelKey: 'theme.dark' },
   { value: 'system', labelKey: 'theme.system' },
-];
-
-const FONT_SIZE_OPTIONS: readonly {
-  value: FontSize;
-  labelKey:
-    | 'settings.appearance.fontSize.small'
-    | 'settings.appearance.fontSize.standard'
-    | 'settings.appearance.fontSize.large';
-}[] = [
-  { value: 'small', labelKey: 'settings.appearance.fontSize.small' },
-  { value: 'standard', labelKey: 'settings.appearance.fontSize.standard' },
-  { value: 'large', labelKey: 'settings.appearance.fontSize.large' },
 ];
 
 const LANGUAGE_OPTIONS: readonly {
@@ -87,78 +73,20 @@ const NOTIFICATION_ROWS: readonly {
   },
 ];
 
-interface NumberSettingProps {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  unit?: string;
-  invalidMessage: string;
-  onCommit: (value: number) => Promise<boolean>;
-}
-
-function NumberSetting({
-  label,
-  value,
-  min,
-  max,
-  unit,
-  invalidMessage,
-  onCommit,
-}: NumberSettingProps) {
-  const { toast } = useToast();
-  const [text, setText] = useState(String(value));
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    setText(String(value));
-  }, [value]);
-
-  const commit = async () => {
-    if (busy) return;
-    const trimmed = text.trim();
-    const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : NaN;
-    if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-      setText(String(value));
-      toast({ title: invalidMessage, variant: 'error' });
-      return;
-    }
-    if (parsed === value) {
-      setText(String(value));
-      return;
-    }
-    setBusy(true);
-    const ok = await onCommit(parsed);
-    setBusy(false);
-    if (!ok) setText(String(value));
-  };
-
-  return (
-    <span className="settings-number">
-      <input
-        type="text"
-        inputMode="numeric"
-        className="field-control settings-number-input"
-        value={text}
-        disabled={busy}
-        aria-label={label}
-        onChange={(event) => setText(event.target.value)}
-        onBlur={() => void commit()}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault();
-            void commit();
-          }
-        }}
-      />
-      {unit ? <span className="settings-unit">{unit}</span> : null}
-    </span>
-  );
-}
+const ABOUT_CHANGE_KEYS: readonly MessageKey[] = [
+  'settings.about.change.logo',
+  'settings.about.change.about',
+  'settings.about.change.fontSize',
+  'settings.about.change.timeouts',
+  'settings.about.change.modelPrices',
+  'settings.about.change.updates',
+  'settings.about.change.cache',
+  'settings.about.change.backupDiagnostics',
+  'settings.about.change.version',
+];
 
 export function SettingsPage() {
   const { t, locale } = useT();
-  const navigate = useNavigate();
   const snapshot = useSettingsStore((s) => s.snapshot);
   const update = useSettingsStore((s) => s.update);
   const applySnapshot = useSettingsStore((s) => s.applySnapshot);
@@ -303,6 +231,8 @@ export function SettingsPage() {
       : t('settings.appearance.language.enUS');
 
   const minutesOf = (ms: number) => Math.round(ms / 60000);
+  // 仅作为 JS 安全整数兜底，不再限制 1440 分钟业务上限。
+  const maxTimeoutMinutes = Math.floor(Number.MAX_SAFE_INTEGER / 60000);
   const timeoutInvalid = t('settings.timeouts.invalid');
   const concurrencyInvalid = t('settings.runtime.agentConcurrency.invalid');
 
@@ -344,11 +274,14 @@ export function SettingsPage() {
             <div className="settings-row-label">
               <span className="settings-label">{t('settings.appearance.fontSize')}</span>
             </div>
-            <SegmentedControl
+            <NumberSetting
               label={t('settings.appearance.fontSize')}
               value={settings.fontSize}
-              options={FONT_SIZE_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-              onChange={(fontSize) => void applyPatch({ fontSize })}
+              min={10}
+              max={24}
+              unit={t('settings.appearance.fontSize.unit')}
+              invalidMessage={t('settings.appearance.fontSize.invalid')}
+              onCommit={(fontSize) => applyPatch({ fontSize })}
             />
           </div>
         </div>
@@ -460,17 +393,17 @@ export function SettingsPage() {
         <h2 id="settings-timeouts-title" className="section-title">
           {t('settings.sections.timeouts')}
         </h2>
-        <p className="settings-section-hint">{t('settings.timeouts.hint')}</p>
         <div className="settings-rows">
           <div className="settings-row">
             <div className="settings-row-label">
               <span className="settings-label">{t('settings.timeouts.plan')}</span>
+              <span className="settings-hint">{t('settings.timeouts.suggest.plan')}</span>
             </div>
             <NumberSetting
               label={t('settings.timeouts.plan')}
               value={minutesOf(timeouts.planMs)}
               min={1}
-              max={1440}
+              max={maxTimeoutMinutes}
               unit={t('settings.timeouts.minutes')}
               invalidMessage={timeoutInvalid}
               onCommit={(minutes) => applyPatch({ timeouts: { planMs: minutes * 60000 } })}
@@ -480,12 +413,13 @@ export function SettingsPage() {
           <div className="settings-row">
             <div className="settings-row-label">
               <span className="settings-label">{t('settings.timeouts.execute')}</span>
+              <span className="settings-hint">{t('settings.timeouts.suggest.execute')}</span>
             </div>
             <NumberSetting
               label={t('settings.timeouts.execute')}
               value={minutesOf(timeouts.executeMs)}
               min={1}
-              max={1440}
+              max={maxTimeoutMinutes}
               unit={t('settings.timeouts.minutes')}
               invalidMessage={timeoutInvalid}
               onCommit={(minutes) => applyPatch({ timeouts: { executeMs: minutes * 60000 } })}
@@ -495,12 +429,13 @@ export function SettingsPage() {
           <div className="settings-row">
             <div className="settings-row-label">
               <span className="settings-label">{t('settings.timeouts.verify')}</span>
+              <span className="settings-hint">{t('settings.timeouts.suggest.verify')}</span>
             </div>
             <NumberSetting
               label={t('settings.timeouts.verify')}
               value={minutesOf(timeouts.verifyMs)}
               min={1}
-              max={1440}
+              max={maxTimeoutMinutes}
               unit={t('settings.timeouts.minutes')}
               invalidMessage={timeoutInvalid}
               onCommit={(minutes) => applyPatch({ timeouts: { verifyMs: minutes * 60000 } })}
@@ -509,35 +444,7 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <section className="settings-card" aria-labelledby="settings-billing-title">
-        <h2 id="settings-billing-title" className="section-title">
-          {t('settings.sections.billing')}
-        </h2>
-        <div className="settings-rows">
-          <div className="settings-row">
-            <div className="settings-row-label">
-              <span className="settings-label">{t('settings.billing.threshold')}</span>
-              <span className="settings-hint">{t('settings.billing.threshold.desc')}</span>
-            </div>
-            <NumberSetting
-              label={t('settings.billing.threshold')}
-              value={snapshot.balance?.warnThreshold ?? 0}
-              min={0}
-              max={1e9}
-              unit={t('settings.billing.unit')}
-              invalidMessage={t('settings.billing.invalid')}
-              onCommit={(next) => applyPatch({ balance: { warnThreshold: next } })}
-            />
-          </div>
-          <div className="settings-row settings-row--stack">
-            <ModelPricesEditor />
-          </div>
-        </div>
-      </section>
-
       <NetworkSettingsSection />
-
-      <UpdatesSection />
 
       <section className="settings-card" aria-labelledby="settings-cache-title">
         <h2 id="settings-cache-title" className="section-title">
@@ -545,15 +452,6 @@ export function SettingsPage() {
         </h2>
         <div className="settings-rows">
           <CacheSettingsRows />
-          <div className="settings-row">
-            <div className="settings-row-label">
-              <span className="settings-label">{t('cache.dir.title')}</span>
-              <span className="settings-hint">{t('cache.dir.desc')}</span>
-            </div>
-            <Button variant="secondary" size="sm" onClick={() => navigate('/cache')}>
-              {t('cache.title')}
-            </Button>
-          </div>
         </div>
       </section>
 
@@ -589,6 +487,22 @@ export function SettingsPage() {
               </Button>
             </div>
           </div>
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-hint">{t('settings.diagnostics.description')}</span>
+            </div>
+            <Button
+              variant="secondary"
+              onClick={() => void handleExportDiagnostics()}
+              disabled={exportingDiagnostics}
+            >
+              <Download size={14} strokeWidth={1.5} aria-hidden="true" />
+              {exportingDiagnostics
+                ? t('settings.diagnostics.exporting')
+                : t('settings.diagnostics.export')}
+            </Button>
+          </div>
         </div>
         <Dialog
           open={importConfirmOpen}
@@ -620,28 +534,30 @@ export function SettingsPage() {
         />
       </section>
 
-      <section className="settings-card" aria-labelledby="settings-diagnostics-title">
-        <h2 id="settings-diagnostics-title" className="section-title">
-          {t('settings.sections.diagnostics')}
+      <section className="settings-card" aria-labelledby="settings-about-title">
+        <h2 id="settings-about-title" className="section-title">
+          {t('settings.sections.about')}
         </h2>
         <div className="settings-rows">
           <div className="settings-row">
             <div className="settings-row-label">
-              <span className="settings-hint">{t('settings.diagnostics.description')}</span>
+              <span className="settings-label">
+                {t('settings.updates.currentVersion', { version: snapshot.appVersion ?? '' })}
+              </span>
             </div>
-            <Button
-              variant="secondary"
-              onClick={() => void handleExportDiagnostics()}
-              disabled={exportingDiagnostics}
-            >
-              <Download size={14} strokeWidth={1.5} aria-hidden="true" />
-              {exportingDiagnostics
-                ? t('settings.diagnostics.exporting')
-                : t('settings.diagnostics.export')}
-            </Button>
           </div>
         </div>
+        <p className="settings-section-hint">{t('settings.about.changesTitle')}</p>
+        <ul>
+          {ABOUT_CHANGE_KEYS.map((key) => (
+            <li key={key} className="form-note">
+              {t(key)}
+            </li>
+          ))}
+        </ul>
       </section>
+
+      <UpdatesSection />
     </div>
   );
 }

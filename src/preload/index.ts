@@ -25,8 +25,6 @@ const api: SeaOfCloudsApi = {
   usage: {
     summary: days => ipcRenderer.invoke(M6_CHANNELS.usageSummary, days),
     balanceQuery: () => ipcRenderer.invoke(M6_CHANNELS.balanceQuery),
-    getModelPrices: () => ipcRenderer.invoke(M6_CHANNELS.modelPricesGet),
-    saveModelPrices: prices => ipcRenderer.invoke(M6_CHANNELS.modelPricesSave, prices),
   },
   automation: {
     listJobs: () => ipcRenderer.invoke(automation.jobsList),

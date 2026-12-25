@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
 import type Database from 'better-sqlite3'
-import { modelPricesSchema } from '../../shared/schemas'
-import type { ModelPriceDto, UsagePointDto, UsageSeriesDto, UsageSummaryDto } from '../../shared/types'
+import type { UsagePointDto, UsageSeriesDto, UsageSummaryDto } from '../../shared/types'
 import type { CliResult } from './agentAdapters/demandCli'
 
 type UsageRow = { model: string; input: number; output: number; cached: number; recorded_at: string }
@@ -54,7 +51,7 @@ export class UsageService {
       const model = row.model.trim() || 'unknown'
       let item = byModel.get(model)
       if (!item) {
-        item = { model, points: dates.map(date => ({ date, ...zero })), ...zero, cost: null }
+        item = { model, points: dates.map(date => ({ date, ...zero })), ...zero }
         byModel.set(model, item)
       }
       accumulate(item.points[index], row)
@@ -64,46 +61,9 @@ export class UsageService {
     const series = [...byModel.values()].sort((a, b) => b.total - a.total || a.model.localeCompare(b.model))
     const summary: UsageSummaryDto = {
       days, from: dates[0], to: dates[days - 1], dates, series, ...zero,
-      cost: null, unpricedModels: [], hasData: series.length > 0,
+      hasData: series.length > 0,
     }
-    const prices = new Map(this.getModelPrices().map(price => [price.model, price]))
-    for (const item of series) {
-      accumulate(summary, item)
-      const price = prices.get(item.model)
-      if (!price) {
-        summary.unpricedModels.push(item.model)
-        continue
-      }
-      item.cost = (item.input * price.input + item.output * price.output + item.cached * price.cached) / 1e6
-      summary.cost = (summary.cost ?? 0) + item.cost
-    }
+    for (const item of series) accumulate(summary, item)
     return summary
-  }
-
-  /** 路径只由主进程指定，拒绝经目录联接或符号链接读写其他文件。 */
-  private pricesPath() {
-    const dir = join(this.config.dataDir, 'config')
-    const path = join(dir, 'models.json')
-    if (lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink() ||
-        lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error('Invalid model prices path')
-    return path
-  }
-
-  getModelPrices(): ModelPriceDto[] {
-    try {
-      return modelPricesSchema.parse(JSON.parse(readFileSync(this.pricesPath(), 'utf8')))
-    } catch { return [] }
-  }
-
-  saveModelPrices(input: unknown): ModelPriceDto[] {
-    const parsed = modelPricesSchema.safeParse(input)
-    if (!parsed.success) throw Object.assign(new Error('usage.invalidPrices'), { code: 'usage.invalidPrices' })
-    const file = this.pricesPath()
-    mkdirSync(join(this.config.dataDir, 'config'), { recursive: true })
-    // 同目录写完再替换，避免写入中断破坏原单价或覆盖硬链接指向的文件。
-    const temp = file + '.' + randomUUID()
-    writeFileSync(temp, JSON.stringify(parsed.data, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-    try { renameSync(temp, file) } catch (error) { unlinkSync(temp); throw error }
-    return parsed.data
   }
 }

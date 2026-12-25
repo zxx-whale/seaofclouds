@@ -123,8 +123,6 @@ export function UsageSection() {
   const showEmpty = Boolean(summary) && summary?.hasData === false;
   const showData = Boolean(summary) && summary?.hasData === true;
   const showInitialLoading = summaryLoading && !summary;
-  // 只要存在未计价模型就提示，部分模型已配置单价时同样需要标注。
-  const showUnpricedHint = showData && (summary?.unpricedModels.length ?? 0) > 0;
 
   return (
     <section className="section-card usage-page" aria-label={t('nav.usage')}>
@@ -173,17 +171,7 @@ export function UsageSection() {
         <div className="usage-content">
           <div className="usage-summary">
             <span className="usage-stat">{t('usage.total', { tokens: formatNumber(locale, summary.total) })}</span>
-            {summary.cost !== null ? (
-              <span className="usage-stat usage-stat--cost">
-                {t('usage.cost', { cost: summary.cost.toFixed(2) })}
-              </span>
-            ) : null}
           </div>
-          {showUnpricedHint ? (
-            <p className="usage-unpriced-hint">
-              {t('usage.unpricedHint', { models: summary.unpricedModels.join(', ') })}
-            </p>
-          ) : null}
 
           <div className="usage-chart-card">
             <ChartReveal label={t('usage.chart.label')} className="usage-chart">

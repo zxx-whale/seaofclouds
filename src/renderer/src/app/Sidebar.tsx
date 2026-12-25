@@ -14,6 +14,8 @@ import { formatBalance, hasLowBalance, isBalanceLow } from '../lib/billing';
 import { useBillingStore } from '../stores/billingStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { cn } from '../lib/cn';
+import logoDark from '../../../../assets/branding/logo-dark-mark.svg';
+import logoLight from '../../../../assets/branding/logo-light-mark.svg';
 
 interface NavItem {
   to: string;
@@ -78,6 +80,8 @@ export function Sidebar() {
   const brand = t('app.name');
   const balance = useBillingStore((s) => s.balance);
   const threshold = useSettingsStore((s) => s.snapshot?.balance?.warnThreshold ?? 0);
+  const resolvedTheme = useSettingsStore((s) => s.snapshot?.resolvedTheme ?? 'dark');
+  const logoUrl = resolvedTheme === 'light' ? logoLight : logoDark;
   const lowItem = balance?.items.find((item) => isBalanceLow(item, threshold));
   const balanceAlert = hasLowBalance(balance, threshold);
   const alertTitle = lowItem
@@ -87,6 +91,7 @@ export function Sidebar() {
   return (
     <aside className="sidebar">
       <div className="sidebar-brand" title={brand}>
+        <img className="sidebar-brand-logo" src={logoUrl} alt="" aria-hidden="true" />
         {brand}
       </div>
       <nav className="sidebar-nav">

@@ -13,6 +13,7 @@ import {
 } from '../../components/ui';
 import { useT } from '../../i18n/I18nProvider';
 import { BalanceSection } from '../../components/balance/BalanceSection';
+import { NumberSetting } from '../../components/settings/NumberSetting';
 import { UsageSection } from '../../components/usage/UsageSection';
 import {
   apiErrorDetail,
@@ -30,6 +31,7 @@ import type { MessageKey } from '../../../../shared/i18n';
 import { LLM_PROTOCOLS, providerPresets } from '../../../../shared/providerPresets';
 import type { ProviderPreset } from '../../../../shared/types';
 import { useProviderStore } from '../../stores/providerStore';
+import { useSettingsStore } from '../../stores/settingsStore';
 
 const PRESET_LABEL_KEY: Record<string, MessageKey> = {
   deepseek: 'providers.preset.deepseek',
@@ -208,6 +210,8 @@ export function ProvidersPanel() {
   const setEnabled = useProviderStore((s) => s.setEnabled);
   const test = useProviderStore((s) => s.test);
   const fetchModels = useProviderStore((s) => s.fetchModels);
+  const settingsSnapshot = useSettingsStore((s) => s.snapshot);
+  const updateSetting = useSettingsStore((s) => s.update);
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -912,6 +916,34 @@ export function ProvidersPanel() {
               {modelsSection}
             </div>
           )}
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.billing.threshold')}</span>
+              <span className="settings-hint">{t('settings.billing.threshold.desc')}</span>
+            </div>
+            <NumberSetting
+              label={t('settings.billing.threshold')}
+              value={settingsSnapshot?.balance?.warnThreshold ?? 0}
+              min={0}
+              max={1e9}
+              unit={t('settings.billing.unit')}
+              invalidMessage={t('settings.billing.invalid')}
+              onCommit={async (warnThreshold) => {
+                try {
+                  await updateSetting({ balance: { warnThreshold } });
+                  return true;
+                } catch (err) {
+                  toast({
+                    title: t('errors.settings.updateFailed'),
+                    description: apiErrorDetail(err),
+                    variant: 'error',
+                  });
+                  return false;
+                }
+              }}
+            />
+          </div>
 
           <ErrorNotice error={formError} />
         </div>

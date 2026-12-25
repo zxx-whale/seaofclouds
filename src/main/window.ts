@@ -43,7 +43,7 @@ export function createMainWindow(smoke = false): BrowserWindow {
     },
     show: false,
     title: translate(i18nService.getLocale(), 'app.windowTitle'),
-    icon: join(app.getAppPath(), 'assets', 'placeholder', 'icon.png'),
+    icon: join(app.getAppPath(), 'assets', 'branding', 'icon.png'),
     webPreferences: {
       preload: join(__dirname, '..', 'preload', 'index.cjs'),
       contextIsolation: true,
