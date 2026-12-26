@@ -14,6 +14,7 @@ function sendNotification(title: string, body: string) {
 
 export function notifyFlowConfirm(name: string) {
   try {
+    if (!settingsService.getConfig().notifications.enabled) return
     const locale = i18nService.getLocale()
     sendNotification(translate(locale, 'notification.flowConfirm.title'),
       translate(locale, 'notification.flowConfirm.body', { name }))
@@ -34,9 +35,9 @@ function notificationKind(d: DemandDto | null) {
 }
 
 const messages = {
-  success: { setting: 'onSuccess', title: 'notification.success.title', body: 'notification.success.body' },
-  failed: { setting: 'onFailure', title: 'notification.failed.title', body: 'notification.failed.body' },
-  awaiting: { setting: 'onAwaitingAcceptance', title: 'notification.awaiting.title', body: 'notification.awaiting.body' },
+  success: { title: 'notification.success.title', body: 'notification.success.body' },
+  failed: { title: 'notification.failed.title', body: 'notification.failed.body' },
+  awaiting: { title: 'notification.awaiting.title', body: 'notification.awaiting.body' },
 } as const
 
 export function notifyDemandUpdate(prev: DemandDto | null, next: DemandDto) {
@@ -46,7 +47,8 @@ export function notifyDemandUpdate(prev: DemandDto | null, next: DemandDto) {
   if (sent.has(key)) return
   try {
     const message = messages[kind]
-    if (!settingsService.snapshot().notifications[message.setting]) return
+    // 所有通知共用总开关，关闭期间不标记已发送，重新开启后仍可通知。
+    if (!settingsService.getConfig().notifications.enabled) return
     const locale = i18nService.getLocale()
     const title = translate(locale, message.title)
     const body = translate(locale, message.body, { title: next.title })

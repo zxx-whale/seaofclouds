@@ -1,13 +1,17 @@
+npmRebuild: false
 extraResources:
   - from: resources/hooks
     to: hooks
 appId: com.seaofclouds.app
 productName: seaofclouds
+artifactName: ${productName}-${version}-${arch}-setup.${ext}
 directories:
   output: release
 publish:
-  provider: generic
-  url: https://updates.example.com/seaofclouds
+  provider: github
+  owner: zxx-whale
+  repo: seaofclouds
+  releaseType: draft
 files:
   - out/**/*
   - assets/**/*

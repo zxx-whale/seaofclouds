@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button, Switch, useToast } from '../ui';
+import { Tooltip } from '../ui/Tooltip';
 import { useT } from '../../i18n/I18nProvider';
 import type { MessageKey } from '../../../../shared/i18n';
 import {
@@ -15,6 +16,7 @@ import {
   updatesSettingsOf,
   type UpdateStateDto,
 } from '../../lib/ipc';
+import { deriveUpdateView } from '../../lib/updatesView';
 import { useSettingsStore } from '../../stores/settingsStore';
 
 const DISABLED_REASON_KEYS: Record<string, MessageKey> = {
@@ -28,6 +30,7 @@ export function UpdatesSection() {
   const snapshot = useSettingsStore((s) => s.snapshot);
   const update = useSettingsStore((s) => s.update);
   const updates = updatesSettingsOf(snapshot);
+  const appVersion = snapshot?.appVersion ?? '';
 
   const [saving, setSaving] = useState(false);
   const [updateState, setUpdateState] = useState<UpdateStateDto | null>(null);
@@ -45,7 +48,7 @@ export function UpdatesSection() {
         if (alive) setUpdateState(next);
       })
       .catch(() => {
-        // The update bridge may be unavailable while main/preload land in parallel.
+        // 更新桥在开发/测试环境可能不可用，保持静默。
       });
     return () => {
       alive = false;
@@ -127,25 +130,17 @@ export function UpdatesSection() {
   };
 
   const status = updateState?.status ?? 'idle';
+  const view = deriveUpdateView(status);
   const checking = checkBusy || status === 'checking';
   const percent = Math.max(0, Math.min(100, Math.round(updateState?.percent ?? 0)));
+  const disabledReasonKey =
+    updateState?.status === 'disabled'
+      ? DISABLED_REASON_KEYS[updateState.reason ?? 'dev'] ?? 'settings.updates.disabled.dev'
+      : null;
 
   let statusNode: ReactNode = null;
-  if (updateState) {
+  if (view.showStateRow && updateState) {
     switch (updateState.status) {
-      case 'disabled': {
-        const key = updateState.reason
-          ? DISABLED_REASON_KEYS[updateState.reason] ?? 'settings.updates.disabled.dev'
-          : 'settings.updates.disabled.dev';
-        statusNode = <p className="settings-update-muted">{t(key)}</p>;
-        break;
-      }
-      case 'checking':
-        statusNode = <p className="settings-update-muted">{t('settings.updates.status.checking')}</p>;
-        break;
-      case 'not-available':
-        statusNode = <p className="settings-update-ok">{t('settings.updates.upToDate')}</p>;
-        break;
       case 'available':
         statusNode = (
           <div className="settings-update-block">
@@ -205,48 +200,60 @@ export function UpdatesSection() {
         break;
       case 'error':
         statusNode = (
-          <p className="settings-update-error">
-            {t('settings.updates.error', {
-              message: updateState.error || t('errors.unknown'),
-            })}
-          </p>
-        );
-        break;
-      case 'idle':
-      default:
-        statusNode = null;
-        break;
-    }
-  }
-
-  return (
-    <section className="settings-card" aria-labelledby="settings-updates-title">
-      <h2 id="settings-updates-title" className="section-title">
-        {t('settings.sections.updates')}
-      </h2>
-      <div className="settings-rows">
-        <div className="settings-row">
-          <div className="settings-row-label">
-            <span className="settings-label">
-              {t('settings.updates.currentVersion', {
-                version: snapshot?.appVersion ?? '',
+          <div className="settings-update-block">
+            <p className="settings-update-error">
+              {t('settings.updates.error', {
+                message: updateState.error || t('errors.unknown'),
               })}
-            </span>
-            <span className="settings-hint">{t('settings.updates.autoCheck.desc')}</span>
-          </div>
-          <div className="page-toolbar-actions">
-            <span className="settings-label">{t('settings.updates.autoCheck')}</span>
-            <Switch
-              checked={updates.autoCheck}
-              onCheckedChange={(checked) => void handleAutoCheck(checked)}
-              aria-label={t('settings.updates.autoCheck')}
-              disabled={saving}
-            />
+            </p>
             <Button
               variant="secondary"
               size="sm"
               onClick={() => void handleCheck()}
               disabled={checking}
+            >
+              {t('common.retry')}
+            </Button>
+          </div>
+        );
+        break;
+      default:
+        statusNode = null;
+    }
+  }
+
+  return (
+    <section className="settings-card" aria-labelledby="settings-updates-title">
+      <div className="settings-rows">
+        <div className="updates-head">
+          <div className="updates-heading">
+            <h2 id="settings-updates-title" className="section-title">
+              {t('settings.sections.updates')}
+            </h2>
+            <span className="updates-version">v{appVersion}</span>
+            {view.showLatestTag ? (
+              <span className="updates-badge">{t('settings.updates.latestTag')}</span>
+            ) : null}
+          </div>
+          <div className="updates-actions">
+            <span className="updates-autocheck">
+              <span className="settings-label">{t('settings.updates.autoCheck')}</span>
+              <Tooltip content={t('settings.updates.autoCheck.hint')}>
+                <Switch
+                  checked={updates.autoCheck}
+                  onCheckedChange={(checked) => void handleAutoCheck(checked)}
+                  aria-label={t('settings.updates.autoCheck')}
+                  disabled={saving}
+                />
+              </Tooltip>
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => void handleCheck()}
+              disabled={checking || disabledReasonKey !== null}
+              title={disabledReasonKey ? t(disabledReasonKey) : undefined}
+              aria-label={checking ? t('settings.updates.checking') : t('settings.updates.check')}
             >
               <RefreshCw
                 size={14}
@@ -259,11 +266,13 @@ export function UpdatesSection() {
           </div>
         </div>
 
-        <div className="settings-row settings-row--stack">
-          <div className="settings-update-status" aria-live="polite" aria-atomic="true">
-            {statusNode}
+        {view.showStateRow ? (
+          <div className="settings-row settings-row--stack">
+            <div className="settings-update-status" aria-live="polite" aria-atomic="true">
+              {statusNode}
+            </div>
           </div>
-        </div>
+        ) : null}
       </div>
     </section>
   );

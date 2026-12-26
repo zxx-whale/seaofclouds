@@ -1,46 +1,16 @@
-/* Linear palette + semantic tokens. Dark is the primary surface; light is the daylight variant. */
+/* ==========================================================================
+   设计令牌（Design Tokens）
+   配色令牌：4 套配色 × 深/浅两套主题
+     深色：:root, :root[data-palette='mist-teal'] → pine-brass → terracotta → plum-orchid
+     浅色（必须排在所有深色块之后）：
+       :root[data-theme='light'], :root[data-palette='mist-teal'][data-theme='light']
+       → pine-brass → terracotta → plum-orchid
+   配色 A 雾青 / B 松墨 / C 陶橘 / D 梅紫；data-theme 管深浅，data-palette 管配色。
+   结构 / 字号 / 布局 / 动效变量保持在 :root，颜色字面量只出现在 8 个配色块内。
+   ========================================================================== */
+
+/* ---------- 结构、排版、布局、动效（与配色无关） ---------- */
 :root {
-  /* Linear palette (contract §0) */
-  --canvas: #010102;
-  --surface-1: #0f1011;
-  --surface-2: #141516;
-  --surface-3: #18191a;
-  --ink: #f7f8f8;
-  --ink-muted: #d0d6e0;
-  --ink-subtle: #8a8f98;
-  --hairline: #23252a;
-  --hairline-strong: #34343a;
-  --accent: #5e6ad2;
-  --accent-hover: #828fff;
-
-  /* Semantic colors — dark */
-  --bg-canvas: var(--canvas);
-  --bg-surface-1: var(--surface-1);
-  --bg-surface-2: var(--surface-2);
-  --bg-surface-3: var(--surface-3);
-  --bg-surface-4: #191a1b;
-  --border-hairline: var(--hairline);
-  --border-strong: var(--hairline-strong);
-  --text-primary: var(--ink);
-  --text-secondary: var(--ink-muted);
-  --text-muted: var(--ink-subtle);
-  --text-disabled: #62666d;
-  --accent-pressed: #5e69d1;
-  --accent-text: var(--accent-hover);
-  --on-accent: #ffffff;
-  --accent-hover-bg: #5e69d1;
-  --accent-active-bg: color-mix(in srgb, #5e6ad2 88%, #000);
-  --success: #27a644;
-  --danger: #e5484d;
-  --warning: #f5a623;
-  --focus-ring: #828fff;
-  --overlay: rgba(0, 0, 0, 0.6);
-  --segmented-active-bg: #18191a;
-  --highlight-top: rgba(255, 255, 255, 0.12);
-  --shadow-sm: none;
-  --shadow-overlay: none;
-  --selection-bg: rgba(94, 106, 210, 0.35);
-
   /* Typography */
   --font-ui: Inter, 'Segoe UI Variable', 'Segoe UI', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'Noto Sans SC', ui-monospace, Consolas, monospace;
@@ -59,6 +29,7 @@
 
   /* Layout */
   --sidebar-width: 240px;
+  --sidebar-collapsed-width: 56px;
   --titlebar-height: 40px;
   --page-header-height: 56px;
   --radius-sm: 4px;
@@ -73,40 +44,280 @@
   --dur-enter: 200ms;
   --dur-exit: 120ms;
 
+  /* 语义别名（仅引用语义令牌，自动跟随当前配色 / 主题） */
+  --bg-canvas: var(--canvas);
+  --bg-surface-1: var(--surface-1);
+  --bg-surface-2: var(--surface-2);
+  --bg-surface-3: var(--surface-3);
+  --bg-surface-4: var(--surface-4);
+  --border-hairline: var(--hairline);
+  --border-strong: var(--hairline-strong);
+  --text-primary: var(--ink);
+  --text-secondary: var(--ink-muted);
+  --text-muted: var(--ink-subtle);
+  --text-disabled: color-mix(in srgb, var(--ink) 40%, transparent);
+  --accent-text: var(--accent-hover);
+  --accent-hover-bg: var(--accent-hover);
+  --accent-active-bg: var(--accent-pressed);
+
+  /* 深色默认的语义别名（浅色在下方 :root[data-theme='light'] 覆盖） */
+  --overlay: rgba(0, 0, 0, 0.6);
+  --segmented-active-bg: var(--surface-3);
+  --highlight-top: color-mix(in srgb, var(--ink) 12%, transparent);
+  --shadow-sm: none;
+  --shadow-overlay: none;
+
+  /* 派生变量：只写一次，跟随 var(--accent) 自动变化 */
+  --focus-glow: color-mix(in srgb, var(--accent) 35%, transparent);
+  --accent-btn-glow: color-mix(in srgb, var(--accent) 40%, transparent);
+  --accent-glow-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  --selection-bg: color-mix(in srgb, var(--accent) 30%, transparent);
+
   color-scheme: dark;
 }
 
+/* ==========================================================================
+   配色令牌：4 套 × 深/浅
+   ========================================================================== */
+
+/* ---------- 深色（1/4）A 雾青 Mist Teal（默认） ---------- */
+:root,
+:root[data-palette='mist-teal'] {
+  --canvas: #0b1211;
+  --surface-1: #101917;
+  --surface-2: #14201d;
+  --surface-3: #192723;
+  --surface-4: #1e2f2a;
+  --hairline: #22332e;
+  --hairline-strong: #30463f;
+  --ink: #f2f7f5;
+  --ink-muted: #b9c9c3;
+  --ink-subtle: #82968e;
+  --accent: #2dd4bf;
+  --accent-hover: #5eead4;
+  --accent-pressed: #14b8a6;
+  --on-accent: #04211c;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --danger: #f87171;
+  --focus-ring: #5eead4;
+  --chart-1: #2dd4bf;
+  --chart-2: #fbbf24;
+  --chart-3: #c4b5fd;
+  --chart-4: #fb7185;
+  --chart-5: #4ade80;
+  --chart-6: #fb923c;
+}
+
+/* ---------- 深色（2/4）B 松墨 Pine & Brass ---------- */
+:root[data-palette='pine-brass'] {
+  --canvas: #0b0f0d;
+  --surface-1: #111714;
+  --surface-2: #17201c;
+  --surface-3: #1d2924;
+  --surface-4: #23322c;
+  --hairline: #24332c;
+  --hairline-strong: #32463c;
+  --ink: #f0f5f1;
+  --ink-muted: #b7c7bd;
+  --ink-subtle: #83988b;
+  --accent: #e0b95e;
+  --accent-hover: #eccd80;
+  --accent-pressed: #b8923f;
+  --on-accent: #1c1503;
+  --success: #5cc98b;
+  --warning: #e8b04a;
+  --danger: #ef7a7a;
+  --focus-ring: #eccd80;
+  --chart-1: #e0b95e;
+  --chart-2: #5cc98b;
+  --chart-3: #ef7a7a;
+  --chart-4: #b9a7f5;
+  --chart-5: #5ec8c0;
+  --chart-6: #f09a5b;
+}
+
+/* ---------- 深色（3/4）C 陶橘 Terracotta ---------- */
+:root[data-palette='terracotta'] {
+  --canvas: #14100d;
+  --surface-1: #1c1713;
+  --surface-2: #241e19;
+  --surface-3: #2d2620;
+  --surface-4: #362d26;
+  --hairline: #352c24;
+  --hairline-strong: #463a30;
+  --ink: #f7f2ec;
+  --ink-muted: #cdbfb2;
+  --ink-subtle: #9b8d80;
+  --accent: #f08a4b;
+  --accent-hover: #f7a56e;
+  --accent-pressed: #d9733a;
+  --on-accent: #2a1205;
+  --success: #57c98a;
+  --warning: #f2b855;
+  --danger: #f47c7c;
+  --focus-ring: #f7a56e;
+  --chart-1: #f08a4b;
+  --chart-2: #f2b855;
+  --chart-3: #f47c7c;
+  --chart-4: #b39df5;
+  --chart-5: #57c98a;
+  --chart-6: #f3a6c8;
+}
+
+/* ---------- 深色（4/4）D 梅紫 Plum & Orchid ---------- */
+:root[data-palette='plum-orchid'] {
+  --canvas: #100d12;
+  --surface-1: #18141a;
+  --surface-2: #201a23;
+  --surface-3: #281f2c;
+  --surface-4: #312637;
+  --hairline: #342b38;
+  --hairline-strong: #45394a;
+  --ink: #f6f0f7;
+  --ink-muted: #cbbfd0;
+  --ink-subtle: #968a9b;
+  --accent: #e08fd0;
+  --accent-hover: #f0b0e4;
+  --accent-pressed: #c473b8;
+  --on-accent: #260b22;
+  --success: #5cc98b;
+  --warning: #efba5a;
+  --danger: #f47c86;
+  --focus-ring: #f0b0e4;
+  --chart-1: #e08fd0;
+  --chart-2: #f0b0e4;
+  --chart-3: #f47c86;
+  --chart-4: #efba5a;
+  --chart-5: #5cc98b;
+  --chart-6: #a78bfa;
+}
+
+/* ---------- 浅色（1/4）A 雾青 Mist Teal（默认浅色） ---------- */
+:root[data-theme='light'],
+:root[data-palette='mist-teal'][data-theme='light'] {
+  --canvas: #f6faf9;
+  --surface-1: #ffffff;
+  --surface-2: #eef4f2;
+  --surface-3: #e6efec;
+  --surface-4: #dbe7e3;
+  --hairline: #d7e3df;
+  --hairline-strong: #c2d3ce;
+  --ink: #0f1f1c;
+  --ink-muted: #445b55;
+  --ink-subtle: #5f7770;
+  --accent: #0f766e;
+  --accent-hover: #115e59;
+  --accent-pressed: #0b5f59;
+  --on-accent: #ffffff;
+  --success: #15803d;
+  --warning: #a16207;
+  --danger: #b91c1c;
+  --focus-ring: #0f766e;
+  --chart-1: #0d9488;
+  --chart-2: #b45309;
+  --chart-3: #7c3aed;
+  --chart-4: #be123c;
+  --chart-5: #15803d;
+  --chart-6: #c2410c;
+}
+
+/* ---------- 浅色（2/4）B 松墨 Pine & Brass ---------- */
+:root[data-palette='pine-brass'][data-theme='light'] {
+  --canvas: #faf8f3;
+  --surface-1: #ffffff;
+  --surface-2: #f3efe6;
+  --surface-3: #ebe5d8;
+  --surface-4: #e2dac9;
+  --hairline: #e0d9ca;
+  --hairline-strong: #cfc6b3;
+  --ink: #1c241e;
+  --ink-muted: #4b5a4f;
+  --ink-subtle: #66756b;
+  --accent: #8a6a1f;
+  --accent-hover: #6f5518;
+  --accent-pressed: #5b4613;
+  --on-accent: #ffffff;
+  --success: #15803d;
+  --warning: #a16207;
+  --danger: #b91c1c;
+  --focus-ring: #8a6a1f;
+  --chart-1: #8a6a1f;
+  --chart-2: #15803d;
+  --chart-3: #b91c1c;
+  --chart-4: #6d28d9;
+  --chart-5: #0f766e;
+  --chart-6: #c2410c;
+}
+
+/* ---------- 浅色（3/4）C 陶橘 Terracotta ---------- */
+:root[data-palette='terracotta'][data-theme='light'] {
+  --canvas: #faf6f1;
+  --surface-1: #ffffff;
+  --surface-2: #f4ede5;
+  --surface-3: #ece3d9;
+  --surface-4: #e4d9cc;
+  --hairline: #e3d7ca;
+  --hairline-strong: #d3c4b3;
+  --ink: #261e18;
+  --ink-muted: #5c5047;
+  --ink-subtle: #776a5f;
+  --accent: #b4531f;
+  --accent-hover: #96421a;
+  --accent-pressed: #7d3615;
+  --on-accent: #ffffff;
+  --success: #15803d;
+  --warning: #a16207;
+  --danger: #b91c1c;
+  --focus-ring: #b4531f;
+  --chart-1: #b4531f;
+  --chart-2: #a16207;
+  --chart-3: #b91c1c;
+  --chart-4: #6d28d9;
+  --chart-5: #15803d;
+  --chart-6: #be185d;
+}
+
+/* ---------- 浅色（4/4）D 梅紫 Plum & Orchid ---------- */
+:root[data-palette='plum-orchid'][data-theme='light'] {
+  --canvas: #faf7fa;
+  --surface-1: #ffffff;
+  --surface-2: #f3eef4;
+  --surface-3: #ebe3ed;
+  --surface-4: #e3d9e6;
+  --hairline: #e2d6e6;
+  --hairline-strong: #d2c2d7;
+  --ink: #221a24;
+  --ink-muted: #574c5c;
+  --ink-subtle: #72657a;
+  --accent: #8e3b84;
+  --accent-hover: #752f6d;
+  --accent-pressed: #61265a;
+  --on-accent: #ffffff;
+  --success: #15803d;
+  --warning: #a16207;
+  --danger: #b91c1c;
+  --focus-ring: #8e3b84;
+  --chart-1: #8e3b84;
+  --chart-2: #be185d;
+  --chart-3: #b91c1c;
+  --chart-4: #a16207;
+  --chart-5: #15803d;
+  --chart-6: #6d28d9;
+}
+
+/* ---------- 主题级语义覆盖（浅色，对所有配色生效） ---------- */
 :root[data-theme='dark'] {
   color-scheme: dark;
 }
 
 :root[data-theme='light'] {
-  --bg-canvas: #fafafa;
-  --bg-surface-1: #ffffff;
-  --bg-surface-2: #f4f4f5;
-  --bg-surface-3: color-mix(in srgb, #171717 6%, #fafafa);
-  --bg-surface-4: color-mix(in srgb, #171717 9%, #fafafa);
-  --border-hairline: color-mix(in srgb, #171717 8%, transparent);
-  --border-strong: color-mix(in srgb, #171717 14%, transparent);
-  --text-primary: #171717;
-  --text-secondary: #525252;
-  --text-muted: #737373;
-  --text-disabled: color-mix(in srgb, #171717 40%, transparent);
-  --accent-pressed: color-mix(in srgb, #5e6ad2 88%, #000);
-  --accent-text: #5e6ad2;
-  --on-accent: #ffffff;
-  --accent-hover-bg: #5e69d1;
-  --accent-active-bg: color-mix(in srgb, #5e6ad2 84%, #000);
-  --success: #15803d;
-  --danger: #dc2626;
-  --warning: #b45309;
-  --focus-ring: #5e69d1;
   --overlay: rgba(0, 0, 0, 0.32);
-  --segmented-active-bg: #ffffff;
-  --highlight-top: rgba(255, 255, 255, 0.8);
+  --segmented-active-bg: var(--surface-1);
+  --highlight-top: color-mix(in srgb, var(--surface-1) 80%, transparent);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
   --shadow-overlay: 0 8px 24px rgba(0, 0, 0, 0.06);
-  --selection-bg: rgba(94, 106, 210, 0.18);
+  --selection-bg: color-mix(in srgb, var(--accent) 18%, transparent);
   color-scheme: light;
 }
 

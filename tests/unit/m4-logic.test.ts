@@ -6,19 +6,23 @@ import { DatabaseSync } from 'node:sqlite'
 import type Database from 'better-sqlite3'
 import { app, dialog, ipcMain, Notification } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { initialMigrationSql, m3MigrationSql, m4MigrationSql, m6MigrationSql } from '../../src/main/db/migrationSql'
+import { initialMigrationSql, m3MigrationSql, m4MigrationSql, m6MigrationSql, m7DemandOutputSql } from '../../src/main/db/migrationSql'
 import { registerAppIpc } from '../../src/main/ipc/app'
 import { registerDemandsIpc } from '../../src/main/ipc/demands'
 import { registerSettingsIpc } from '../../src/main/ipc/settings'
-import { createMainWindow, setQuitting } from '../../src/main/window'
+import { applyWindowTheme, createMainWindow, setQuitting } from '../../src/main/window'
 import { AgentRegistry } from '../../src/main/services/agentRegistry'
 import { AttemptLog, readLogs } from '../../src/main/services/demandLog'
 import { i18nService } from '../../src/main/services/i18nService'
-import { notifyDemandUpdate, resetNotificationState } from '../../src/main/services/notificationService'
+import { notifyDemandUpdate, notifyFlowConfirm, resetNotificationState } from '../../src/main/services/notificationService'
 import { ProviderService } from '../../src/main/services/providerService'
 import { SettingsService, settingsService, getAppConfigPath } from '../../src/main/services/settingsService'
 import { defaultRoles, hasRole, pickPlanner, pickVerifier } from '../../src/shared/agentRoles'
 import { estimateTokens } from '../../src/shared/tokens'
+import { PALETTE_VALUES, PALETTE_WINDOW_COLORS } from '../../src/shared/palette'
+import { DemandStore } from '../../src/main/services/demandStore'
+import { buildPrompt } from '../../src/main/services/prompts'
+import { EDIT_ACTIONS } from '../../src/shared/constants'
 import { LLM_PROTOCOLS } from '../../src/shared/providerPresets'
 import { appConfigSchema, demandInputSchema, providerInputSchema, settingsPatchSchema } from '../../src/shared/schemas'
 import type { DemandDto, LogLevel } from '../../src/shared/types'
@@ -28,6 +32,9 @@ vi.mock('../../src/main/tray', () => ({ getTray: () => ({ displayBalloon: mocks.
 vi.mock('electron', () => ({
   BrowserWindow: class extends EventEmitter {
     hide = vi.fn()
+    isDestroyed = () => false
+    setBackgroundColor = vi.fn()
+    setTitleBarOverlay = vi.fn()
     loadFile = vi.fn()
     loadURL = vi.fn()
   },
@@ -57,6 +64,11 @@ function invoke(channel: string, ...args: unknown[]) {
 function fixture() {
   const dir = temp()
   const db = new DatabaseSync(':memory:')
+  Object.assign(db, { transaction: (work: () => unknown) => () => {
+    db.exec('BEGIN')
+    try { const result = work(); db.exec('COMMIT'); return result }
+    catch (error) { db.exec('ROLLBACK'); throw error }
+  } })
   db.exec(initialMigrationSql + m3MigrationSql)
   db.prepare("INSERT INTO projects(id,name,path,created_at,updated_at) VALUES('p','test',?,'','')").run(dir)
   const insert = db.prepare(`INSERT INTO agents(id,name,kind,executable_path,created_at,updated_at,is_default,last_test_error)
@@ -70,7 +82,7 @@ function fixture() {
     INSERT INTO demands(id,project_name,project_path,agent_name,title,requirement,status,created_at,updated_at)
     VALUES('d','private-name','private-path','','private-title','private-text','PENDING','','');`)
   db.exec(m4MigrationSql)
-  db.exec(m6MigrationSql)
+  db.exec(m6MigrationSql + m7DemandOutputSql)
   return db as unknown as Database.Database
 }
 
@@ -143,26 +155,26 @@ it('旧配置补默认值，部分更新保留同组设置，并广播、同步�
   vi.mocked(app.setLoginItemSettings).mockClear()
   settingsService.load()
   expect(settingsService.snapshot()).toEqual({
-    balance: { warnThreshold: 20 },
+    balance: { warnThreshold: 20, currency: 'cny' },
     shortcuts: { submitDemand: 'Ctrl+Enter' },
     cache: { auto: false, keepDays: 7, maxBytes: 5368709120, dir: '' },
     network: { mode: 'system', host: '', port: 7890 },
     updates: { autoCheck: true, feedUrl: '' },
-    settings: { language: 'zh-CN', theme: 'light', fontSize: 16 },
+    settings: { language: 'zh-CN', theme: 'light', palette: 'mist-teal', sidebarCollapsed: false, sidebarWidth: 240, fontSize: 16 },
     resolvedLocale: 'zh-CN', resolvedTheme: 'light', appVersion: '1.2.3', onboardingDone: false,
     runtime: { agentConcurrency: 3, closeToTray: true, autoStart: false, logLevel: 'info' },
     timeouts: { planMs: 600000, executeMs: 120000, verifyMs: 900000, permissionConfirmMs: 300000 },
-    notifications: { onSuccess: true, onFailure: true, onAwaitingAcceptance: true },
+    notifications: { enabled: true },
   })
   const changed = vi.fn()
   registerSettingsIpc(changed)
-  invoke('settings:update', { theme: 'system', runtime: { autoStart: true }, notifications: { onFailure: false } })
+  invoke('settings:update', { theme: 'system', runtime: { autoStart: true }, notifications: { enabled: false } })
   const snapshot = invoke('settings:update', { runtime: { closeToTray: false, logLevel: 'warn' },
-    timeouts: { verifyMs: 180000 }, language: 'en-US', onboardingDone: true })
+    sidebarWidth: 280, sidebarCollapsed: true, timeouts: { verifyMs: 180000 }, language: 'en-US', onboardingDone: true })
   expect(snapshot).toMatchObject({
-    settings: { theme: 'system', language: 'en-US', fontSize: 16 }, resolvedTheme: 'dark',
+    settings: { theme: 'system', language: 'en-US', fontSize: 16, sidebarWidth: 280, sidebarCollapsed: true }, resolvedTheme: 'dark',
     runtime: { agentConcurrency: 3, closeToTray: false, autoStart: true, logLevel: 'warn' },
-    notifications: { onSuccess: true, onFailure: false, onAwaitingAcceptance: true }, onboardingDone: true,
+    notifications: { enabled: false }, onboardingDone: true,
     timeouts: { executeMs: 120000, verifyMs: 180000 },
   })
   expect(changed).toHaveBeenLastCalledWith(snapshot)
@@ -253,12 +265,12 @@ it('仅进入可通知状态时弹出，遵循开关、时间戳去重与托盘�
   notifyDemandUpdate(waiting, { ...waiting, updatedAt: '2' })
   expect(mocks.show).toHaveBeenCalledTimes(1)
   expect(mocks.show).toHaveBeenCalledWith(expect.objectContaining({ body: expect.stringContaining('示例') }))
-  settingsService.update({ notifications: { onSuccess: false, onFailure: false, onAwaitingAcceptance: false } })
+  settingsService.update({ notifications: { enabled: false } })
   notifyDemandUpdate(waiting, success)
   notifyDemandUpdate(null, failed)
   notifyDemandUpdate(verifying, { ...waiting, updatedAt: '3' })
   expect(mocks.show).toHaveBeenCalledTimes(1)
-  settingsService.update({ notifications: { onSuccess: true, onFailure: true } })
+  settingsService.update({ notifications: { enabled: true } })
   vi.mocked(Notification.isSupported).mockReturnValueOnce(false)
   notifyDemandUpdate(waiting, { ...success, updatedAt: '4' })
   expect(mocks.balloon).toHaveBeenCalledTimes(1)
@@ -301,4 +313,75 @@ it('Responses 使用 GET /models 和 Bearer，旧 Azure 协议不能再次保存
   expect(fetch).toHaveBeenCalledWith(input.baseUrl + '/models', expect.objectContaining({
     method: 'GET', headers: { Accept: 'application/json', Authorization: 'Bearer fixture-key' },
   }))
+})
+
+it('M9 编辑 IPC 只调用发起方七种白名单动作，退出调用 app.quit', async () => {
+  const db = fixture()
+  try {
+    registerAppIpc(db)
+    const handler = vi.mocked(ipcMain.handle).mock.calls.find(([key]) => key === 'app:edit')![1]
+    const sender = Object.fromEntries(EDIT_ACTIONS.map(action => [action, vi.fn()]))
+    const event = { sender } as unknown as Electron.IpcMainInvokeEvent
+    for (const action of EDIT_ACTIONS) {
+      expect(await handler(event, action)).toEqual({ ok: true, data: undefined })
+      expect(sender[action]).toHaveBeenCalledTimes(1)
+    }
+    for (const input of ['reload', '__proto__', null, {}, '']) {
+      expect(await handler(event, input)).toEqual({ ok: false, error: { code: 'unknown' } })
+    }
+    for (const action of EDIT_ACTIONS) expect(sender[action]).toHaveBeenCalledTimes(1)
+    await invoke('app:quit')
+    expect(app.quit).toHaveBeenCalledOnce()
+  } finally { db.close() }
+})
+
+it('M9 原生窗口颜色随配色和深浅重算，通知总开关覆盖流程确认', () => {
+  temp()
+  settingsService.load()
+  const window = createMainWindow()
+  for (const palette of PALETTE_VALUES) for (const theme of ['dark', 'light'] as const) {
+    settingsService.update({ palette, theme })
+    applyWindowTheme(theme)
+    expect(window.setBackgroundColor).toHaveBeenLastCalledWith(PALETTE_WINDOW_COLORS[palette][theme].canvas)
+    expect(window.setTitleBarOverlay).toHaveBeenLastCalledWith({ color: PALETTE_WINDOW_COLORS[palette][theme].canvas,
+      symbolColor: PALETTE_WINDOW_COLORS[palette][theme].ink, height: 40 })
+  }
+  settingsService.update({ notifications: { enabled: false } })
+  notifyFlowConfirm('流程')
+  expect(mocks.show).not.toHaveBeenCalled()
+  settingsService.update({ notifications: { enabled: true } })
+  notifyFlowConfirm('流程')
+  expect(mocks.show).toHaveBeenCalledOnce()
+})
+
+it('M9 产物目录默认根目录并落库，拒绝相对/缺失/文件路径，提示词保留项目边界', async () => {
+  const db = fixture()
+  const service = registerDemandsIpc(db)
+  const root = (db.prepare("SELECT path FROM projects WHERE id='p'").get() as { path: string }).path
+  const outputDir = temp()
+  const file = join(outputDir, 'file.txt')
+  writeFileSync(file, 'text')
+  // 阻止测试启动 CLI，仅验证创建时校验与持久化，执行链路由独立工作流测试覆盖。
+  vi.spyOn(service as unknown as { schedule(id: string): DemandDto }, 'schedule')
+    .mockImplementation(id => new DemandStore(db).demand(id))
+  try {
+    for (const outputDir of ['relative/path', join(root, 'missing'), file]) {
+      expect(await invoke('demands:create', { projectId: 'p', requirement: '测试', outputDir }))
+        .toEqual({ ok: false, error: { code: 'demand.invalidOutputDir' } })
+    }
+    for (const selected of [undefined, '', outputDir]) {
+      const result = await invoke('demands:create', { projectId: 'p', requirement: '测试', outputDir: selected }) as { ok: boolean; data: DemandDto }
+      expect(result.ok).toBe(true)
+      expect(result.data.outputDir).toBe(selected || root)
+      expect(db.prepare('SELECT output_dir FROM demands WHERE id=?').get(result.data.id)).toMatchObject({ output_dir: selected || root })
+    }
+    const legacy = new DemandStore(db).demand('d')
+    expect(legacy.outputDir).toBe(legacy.projectPath)
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const prompt = buildPrompt('execute', locale, { requirement: '测试', outputDir })
+      expect(prompt).toContain('context.outputDir')
+      expect(prompt).toContain(JSON.stringify(outputDir))
+      expect(prompt).toContain(locale === 'zh-CN' ? '回滚范围仍为项目根目录' : 'rollback scope remain the project root')
+    }
+  } finally { await service.shutdown(); db.close() }
 })

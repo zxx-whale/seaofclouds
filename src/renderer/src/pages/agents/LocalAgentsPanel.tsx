@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Bot, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
+import { useEffect, useState, type KeyboardEvent } from 'react';
+import { Bot, Check, MoreHorizontal, Plus, RefreshCw, ShieldCheck } from 'lucide-react';
 import {
   Button,
   Dialog,
@@ -7,6 +7,7 @@ import {
   Switch,
   useToast,
 } from '../../components/ui';
+import { ContextMenu, type ContextMenuItem } from '../../components/ui/ContextMenu';
 import { useT } from '../../i18n/I18nProvider';
 import {
   apiErrorDetail,
@@ -80,6 +81,7 @@ export function LocalAgentsPanel() {
   const [rolesOpen, setRolesOpen] = useState(false);
   const [rolesDraft, setRolesDraft] = useState<Record<string, AgentRole[]>>({});
   const [rolesBusy, setRolesBusy] = useState(false);
+  const [menu, setMenu] = useState<{ agent: AgentDto; x: number; y: number } | null>(null);
 
   const notifyError = (err: unknown) => {
     toast({ title: apiErrorMessage(t, err), description: apiErrorDetail(err), variant: 'error' });
@@ -244,6 +246,17 @@ export function LocalAgentsPanel() {
     }
   };
 
+  const openMenu = (agent: AgentDto, point: { x: number; y: number }) => {
+    setMenu({ agent, x: point.x, y: point.y });
+  };
+
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLLIElement>, agent: AgentDto) => {
+    if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+    event.preventDefault();
+    const rect = event.currentTarget.getBoundingClientRect();
+    openMenu(agent, { x: rect.left + 24, y: rect.top + 28 });
+  };
+
   const handleRemove = async () => {
     if (!removeTarget) return;
     setRemoveBusy(true);
@@ -347,7 +360,15 @@ export function LocalAgentsPanel() {
             const testing = testingId === agent.id;
             const roles = normalizeRoles(agent.roles ?? []);
             return (
-              <li key={agent.id} className="data-row agent-row">
+              <li
+                key={agent.id}
+                className="data-row agent-row"
+                onContextMenu={(event) => {
+                  event.preventDefault();
+                  openMenu(agent, { x: event.clientX, y: event.clientY });
+                }}
+                onKeyDown={(event) => handleRowKeyDown(event, agent)}
+              >
                 <div className="data-row-main">
                   <div className="data-row-title-line">
                     <span className="data-row-title">{agent.name}</span>
@@ -365,7 +386,6 @@ export function LocalAgentsPanel() {
                 </div>
                 <div className="data-row-actions">
                   <div className="switch-field">
-                    <span className="meta-label">{t('agents.enabled')}</span>
                     <Switch
                       checked={agent.enabled}
                       onCheckedChange={(checked) => void handleToggle(agent, checked)}
@@ -374,23 +394,20 @@ export function LocalAgentsPanel() {
                     />
                   </div>
                   <Button
+                    variant="ghost"
                     size="sm"
-                    variant="secondary"
-                    onClick={() => void handleTest(agent)}
-                    disabled={testing || busy || !agent.enabled}
+                    className="btn--icon"
+                    aria-label={t('agents.more')}
+                    title={t('agents.more')}
+                    aria-haspopup="menu"
+                    aria-expanded={menu?.agent.id === agent.id}
+                    onClick={(event) => {
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      openMenu(agent, { x: rect.left, y: rect.bottom + 4 });
+                    }}
                   >
-                    {testing ? t('agents.test.running') : t('agents.test.button')}
+                    <MoreHorizontal size={16} strokeWidth={1.5} aria-hidden="true" />
                   </Button>
-                  {!agent.isDefault ? (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => void handleSetDefault(agent)}
-                      disabled={busy || testing}
-                    >
-                      {t('agents.setDefault')}
-                    </Button>
-                  ) : null}
                   <Button
                     size="sm"
                     variant="danger"
@@ -498,6 +515,35 @@ export function LocalAgentsPanel() {
           <p className="config-value">{removeTarget?.name}</p>
         </div>
       </Dialog>
+
+      <ContextMenu
+        open={menu !== null}
+        x={menu?.x ?? 0}
+        y={menu?.y ?? 0}
+        label={t('agents.menu.label')}
+        items={
+          menu
+            ? ([
+                {
+                  key: 'test',
+                  label: t('agents.test.button'),
+                  disabled: testingId === menu.agent.id,
+                  onSelect: () => void handleTest(menu.agent),
+                },
+                {
+                  key: 'default',
+                  label: t('agents.setDefault'),
+                  icon: menu.agent.isDefault ? (
+                    <Check size={14} strokeWidth={1.5} aria-hidden="true" />
+                  ) : undefined,
+                  disabled: menu.agent.isDefault,
+                  onSelect: () => void handleSetDefault(menu.agent),
+                },
+              ] satisfies ContextMenuItem[])
+            : []
+        }
+        onClose={() => setMenu(null)}
+      />
     </section>
   );
 }

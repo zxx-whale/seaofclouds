@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   FileText,
+  Info,
   MessageSquare,
   Package,
   RefreshCw,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Button, Dialog, ErrorNotice, useToast } from '../../components/ui';
+import { Tooltip } from '../../components/ui/Tooltip';
 import { CacheSettingsRows } from '../../components/cache/CacheSettingsRows';
 import { useT } from '../../i18n/I18nProvider';
 import { formatBytes } from '../../../../shared/i18n/format';
@@ -170,21 +172,17 @@ export function CachePage() {
     <div className="settings-page cache-page">
       <section className="settings-card" aria-labelledby="cache-total-title">
         <div className="cache-summary">
-          <div>
-            <h2 id="cache-total-title" className="section-title">
-              {t('cache.title')}
-            </h2>
-            <p className="cache-total">
+          <h2 id="cache-total-title" className="section-title cache-title">
+            {t('cache.title')}
+            <span className="cache-title-meta">
               {stats
-                ? t('cache.total', { size: formatBytes(locale, stats.totalBytes) })
+                ? t('cache.summary', {
+                    size: formatBytes(locale, stats.totalBytes),
+                    count: stats.totalFiles,
+                  })
                 : t('common.loading')}
-            </p>
-            {stats ? (
-              <p className="cache-summary-meta">
-                {t('cache.files', { count: stats.totalFiles })}
-              </p>
-            ) : null}
-          </div>
+            </span>
+          </h2>
           <div className="page-toolbar-actions">
             <Button
               variant="secondary"
@@ -199,6 +197,15 @@ export function CachePage() {
                 aria-hidden="true"
               />
               {t('cache.refresh')}
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              onClick={() => setCleanTarget({ kind: 'all' })}
+              disabled={scanning || cleaning || !stats || !hasAnyCache}
+            >
+              <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
+              {t('cache.cleanAll')}
             </Button>
           </div>
         </div>
@@ -227,10 +234,10 @@ export function CachePage() {
                 <div className="cache-category-side">
                   <div className="cache-category-stat">
                     <span className="cache-category-size">
-                      {formatBytes(locale, data.bytes)}
-                    </span>
-                    <span className="cache-category-files">
-                      {t('cache.files', { count: data.files })}
+                      {t('cache.summary', {
+                        size: formatBytes(locale, data.bytes),
+                        count: data.files,
+                      })}
                     </span>
                   </div>
                   <Button
@@ -248,50 +255,38 @@ export function CachePage() {
           })}
         </div>
 
-        <div className="cache-actions-row">
-          <span className="settings-hint">{t('cache.auto.desc')}</span>
+        <div className="settings-row cache-dir-row">
+          <div className="settings-row-label">
+            <span className="settings-label">{t('cache.dir.title')}</span>
+            <span className="cache-dir-path">{stats?.dir ?? '—'}</span>
+          </div>
           <Button
-            variant="danger"
+            variant="secondary"
             size="sm"
-            onClick={() => setCleanTarget({ kind: 'all' })}
-            disabled={scanning || cleaning || !stats || !hasAnyCache}
+            onClick={() => void handleChangeDir()}
+            disabled={dirBusy || scanning}
           >
-            <Trash2 size={14} strokeWidth={1.5} aria-hidden="true" />
-            {t('cache.cleanAll')}
+            {t('cache.dir.change')}
           </Button>
         </div>
       </section>
 
       <section className="settings-card" aria-labelledby="cache-settings-title">
-        <h2 id="cache-settings-title" className="section-title">
-          {t('cache.auto')}
-        </h2>
-        <p className="settings-section-hint">{t('cache.auto.desc')}</p>
+        <div
+          className="cache-clean-head"
+          style={{ display: 'flex', alignItems: 'center', gap: 6 }}
+        >
+          <h2 id="cache-settings-title" className="section-title">
+            {t('cache.clean.title')}
+          </h2>
+          <Tooltip content={t('cache.auto.desc')}>
+            <button type="button" className="tip-btn" aria-label={t('cache.auto.desc')}>
+              <Info size={14} strokeWidth={1.5} aria-hidden="true" />
+            </button>
+          </Tooltip>
+        </div>
         <div className="settings-rows">
           <CacheSettingsRows />
-        </div>
-      </section>
-
-      <section className="settings-card" aria-labelledby="cache-dir-title">
-        <h2 id="cache-dir-title" className="section-title">
-          {t('cache.dir.title')}
-        </h2>
-        <p className="settings-section-hint">{t('cache.dir.desc')}</p>
-        <div className="settings-rows">
-          <div className="settings-row">
-            <div className="settings-row-label">
-              <span className="settings-label">{t('cache.dir.title')}</span>
-              <span className="cache-dir-path">{stats?.dir ?? '—'}</span>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void handleChangeDir()}
-              disabled={dirBusy || scanning}
-            >
-              {t('cache.dir.change')}
-            </Button>
-          </div>
         </div>
       </section>
 

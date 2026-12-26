@@ -1,4 +1,8 @@
 import type { AgentKind, AppLanguage, DemandStatus, FontSize, Theme } from './constants'
+import type { Palette } from './palette'
+import type { EDIT_ACTIONS } from './constants'
+export type EditAction = (typeof EDIT_ACTIONS)[number]
+export type { Palette } from './palette'
 export type { DemandStatus } from './constants'
 import type { ProviderProtocol } from './providerPresets'
 import type { AgentRole } from './agentRoles'
@@ -7,15 +11,19 @@ export type { AgentRole, DemandDifficulty }
 
 export interface AppSettings {
   theme: Theme
+  palette: Palette
+  sidebarCollapsed: boolean
+  sidebarWidth: number
   fontSize: FontSize
   language: AppLanguage
 }
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error'
-export interface NotificationSettings { onSuccess: boolean; onFailure: boolean; onAwaitingAcceptance: boolean }
+export interface NotificationSettings { enabled: boolean }
 export interface RuntimeSettings { agentConcurrency: number; closeToTray: boolean; autoStart: boolean; logLevel: LogLevel }
 export interface TimeoutSettings { planMs: number; executeMs: number; verifyMs: number; permissionConfirmMs: number }
-export interface BalanceSettings { warnThreshold: number } // 0 关闭提醒
+export type BalanceCurrency = 'cny' | 'usd'
+export interface BalanceSettings { warnThreshold: number; currency: BalanceCurrency } // 0 关闭提醒
 export interface ShortcutSettings { submitDemand: string }
 export type ProxyMode = 'system' | 'custom'
 export interface NetworkSettings { mode: ProxyMode; host: string; port: number }
@@ -107,6 +115,7 @@ export type AppErrorCode =
   | 'demand.projectRequired' | 'demand.requirementRequired'
   | 'demand.rejectReasonRequired' | 'demand.denyReasonRequired'
   | 'demand.notFound' | 'demand.invalidState' | 'demand.pathMissing'
+  | 'demand.invalidOutputDir'
   | 'demand.invalidImage' | 'demand.attachmentNotFound'
   | 'demand.agentUnavailable' | 'demand.permissionUnsupported' | 'demand.roleMissing'
   | 'demand.planRejectLimit' | 'demand.retryLimit' | 'demand.planGenFailed'
@@ -148,6 +157,9 @@ export interface ProjectDto {
   createdAt: string
   updatedAt: string
 }
+
+export interface ProjectReadmeDto { status: 'ok' | 'missing' | 'tooLarge' | 'failed'; description: string; techStack: string }
+export interface RelayUsageDto { providerId: string; status: 'ok' | 'unsupported' | 'failed'; days: { date: string; used: number }[]; currency: string; fetchedAt: string; error?: string }
 
 export interface ProjectPatch {
   name?: string
@@ -236,12 +248,13 @@ export type OutputLocale = SettingsSnapshot['resolvedLocale']
 export interface DemandImageDto { id: string; name: string; mime: string; size: number; createdAt: string }
 export interface DemandImageInput { name?: string; mime: string; dataBase64: string }
 export interface DemandAttachmentData { dataUrl: string; name: string; mime: string }
-export interface DemandInput { projectId: string; agentId?: string; requirement: string; difficulty?: DemandDifficulty; images?: DemandImageInput[] }
+export interface DemandInput { projectId: string; agentId?: string; requirement: string; outputDir?: string; difficulty?: DemandDifficulty; images?: DemandImageInput[] }
 export interface DemandDto {
   id: string
   projectId: string
   projectName: string
   projectPath: string
+  outputDir: string
   agentId: string
   agentName: string
   title: string

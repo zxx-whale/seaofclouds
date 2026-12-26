@@ -1,14 +1,24 @@
 import { z } from 'zod'
 import { LLM_PROTOCOLS } from './providerPresets'
-import { APP_NAME, DEFAULT_SETTINGS } from './constants'
+import { APP_NAME, DEFAULT_SETTINGS, SIDEBAR_MIN, SIDEBAR_MAX, SIDEBAR_DEFAULT, EDIT_ACTIONS } from './constants'
 import { AGENT_ROLES } from './agentRoles'
 import { DEMAND_DIFFICULTIES } from './tokens'
 import { DEFAULT_SUBMIT_SHORTCUT, normalizeShortcut } from './shortcuts'
 
 export const agentRolesSchema = z.array(z.enum(AGENT_ROLES)).transform(roles => [...new Set(roles)])
 
+import { PALETTE_VALUES, DEFAULT_PALETTE } from './palette'
+
+export const paletteSchema = z.enum(PALETTE_VALUES)
+export const editActionSchema = z.enum(EDIT_ACTIONS)
+export const balanceUsageInputSchema = z.object({ providerId: z.string().trim().min(1), days: z.number().int().min(1).max(7).default(7) })
+
 export const appSettingsSchema = z.object({
   theme: z.enum(['light', 'dark', 'system']),
+  // 读取旧配置时只回退无效配色，保留主题、字号等已有设置。
+  palette: paletteSchema.catch(DEFAULT_PALETTE),
+  sidebarCollapsed: z.boolean().default(false),
+  sidebarWidth: z.number().int().min(SIDEBAR_MIN).max(SIDEBAR_MAX).default(SIDEBAR_DEFAULT),
   // 旧配置 small/standard/large 迁移为 13/14/16，新输入为 10–24 的整数。
   fontSize: z.union([
     z.enum(['small', 'standard', 'large']).transform(value => ({ small: 13, standard: 14, large: 16 }[value])),
@@ -18,9 +28,7 @@ export const appSettingsSchema = z.object({
 })
 
 const notifications = z.object({
-  onSuccess: z.boolean().default(true),
-  onFailure: z.boolean().default(true),
-  onAwaitingAcceptance: z.boolean().default(true),
+  enabled: z.boolean().default(true),
 })
 const runtime = z.object({
   agentConcurrency: z.number().int().min(1).max(10).default(1),
@@ -36,7 +44,7 @@ const timeouts = z.object({
   permissionConfirmMs: z.number().int().positive().max(300000).default(300000),
 })
 
-const balance = z.object({ warnThreshold: z.number().min(0).max(1e9) })
+const balance = z.object({ warnThreshold: z.number().min(0).max(1e9).default(20), currency: z.enum(['cny', 'usd']).default('cny') })
 const shortcuts = z.object({
   submitDemand: z.string().trim().max(64)
     .refine(value => value === '' || normalizeShortcut(value) !== null)
@@ -94,7 +102,7 @@ export const appConfigSchema = z.object({
   balance: balance.default({ warnThreshold: 20 }),
   shortcuts: shortcuts.default({ submitDemand: DEFAULT_SUBMIT_SHORTCUT }),
   schemaVersion: z.literal(1),
-  // 仅字号一项按 catch 回退，不重置外观其它字段或其它分组。
+  // 读取时分别回退旧字号与非法配色，不影响其它有效外观字段及设置分组。
   appearance: appSettingsSchema.extend({ fontSize: appSettingsSchema.shape.fontSize.catch(14) }),
   notifications: notifications.default({}),
   // M3 允许更宽的数值范围。升级时仅恢复越界项，不重置外观或其它分组。
@@ -116,6 +124,7 @@ export const demandImageInputSchema = z.object({
 })
 export const demandInputSchema = z.object({
   projectId: z.string().default(''), agentId: z.string().optional(), requirement: z.string().default(''),
+  outputDir: z.string().trim().max(1024).optional(),
   difficulty: z.enum(DEMAND_DIFFICULTIES).optional(), images: z.array(demandImageInputSchema).max(4).optional(),
 })
 export const logOptionsSchema = z.object({
@@ -123,6 +132,8 @@ export const logOptionsSchema = z.object({
 }).optional()
 
 export const settingsPatchSchema = appSettingsSchema.partial().extend({
+  // 更新必须拒绝非法配色，不能沿用读取旧配置时的容错。
+  palette: paletteSchema.optional(),
   cache: cacheSettingsSchema.partial().optional(),
   balance: balance.partial().optional(),
   shortcuts: shortcuts.partial().optional(),

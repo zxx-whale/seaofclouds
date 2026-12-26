@@ -1,6 +1,6 @@
 {
   "name": "seaofclouds",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "description": "云海本地 Agent 工作台",
   "license": "MIT",
   "main": "out/main/index.js",
@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build && electron-builder",
+    "release": "electron-vite build && electron-builder --publish always",
     "typecheck": "tsc -p tsconfig.node.json --noEmit --tsBuildInfoFile .cache/node.tsbuildinfo && tsc -p tsconfig.web.json --noEmit --tsBuildInfoFile .cache/web.tsbuildinfo",
     "test": "vitest run",
     "check:i18n": "node scripts/check-i18n.mjs",
@@ -19,7 +20,6 @@
     "@radix-ui/react-toast": "^1.2.6",
     "better-sqlite3": "^11.10.0",
     "croner": "^11.2.0",
-    "electron": "^36.4.0",
     "electron-updater": "6.8.11",
     "gsap": "3.15.1",
     "lucide-react": "^0.511.0",
@@ -37,6 +37,7 @@
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "electron": "^36.4.0",
     "electron-builder": "^26.0.12",
     "electron-vite": "^4.0.0",
     "tailwindcss": "^4.1.7",

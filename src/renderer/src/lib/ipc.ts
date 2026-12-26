@@ -1,5 +1,7 @@
 import type {
   AppSettings,
+  ProjectReadmeDto,
+  RelayUsageDto,
   NetworkSettings,
   ProxyMode,
   SettingsPatch,
@@ -9,6 +11,8 @@ import type {
   UpdateStatus,
 } from '../../../shared/types';
 import type { AppLanguage, DemandStatus, FontSize, Theme } from '../../../shared/constants';
+import { applyDocumentAppearance } from './appearance';
+export type { Palette, BalanceCurrency, EditAction, ProjectReadmeDto, RelayUsageDto } from '../../../shared/types';
 import type { AgentRole } from '../../../shared/agentRoles';
 import type { DemandDifficulty } from '../../../shared/tokens';
 import type { Locale, MessageKey, MessageParams } from '../../../shared/i18n';
@@ -230,6 +234,7 @@ export interface DemandDto {
   projectId: string;
   projectName: string;
   projectPath: string;
+  outputDir: string;
   agentId: string | null;
   agentName: string | null;
   title: string;
@@ -363,6 +368,7 @@ export interface PermissionDto {
 
 export interface CreateDemandInput {
   projectId: string;
+  outputDir?: string;
   agentId?: string;
   requirement: string;
   difficulty?: DemandDifficulty;
@@ -501,6 +507,7 @@ const ERROR_KEY_BY_CODE: Record<string, MessageKey> = {
   'demand.denyReasonRequired': 'errors.demand.denyReasonRequired',
   'demand.notFound': 'errors.demand.notFound',
   'demand.invalidState': 'errors.demand.invalidState',
+  'demand.invalidOutputDir': 'errors.demand.invalidOutputDir',
   'demand.pathMissing': 'errors.demand.pathMissing',
   'demand.agentUnavailable': 'errors.demand.agentUnavailable',
   'demand.permissionUnsupported': 'errors.demand.permissionUnsupported',
@@ -629,14 +636,11 @@ export function onSettingsUpdated(cb: (snap: SettingsSnapshot) => void): () => v
 }
 
 export function applySettingsSnapshot(snap: SettingsSnapshot): void {
-  const root = document.documentElement;
-  root.dataset.theme = snap.resolvedTheme;
-  root.style.setProperty('--fs-body', `${snap.settings.fontSize}px`);
-  root.lang = snap.resolvedLocale;
+  applyDocumentAppearance(document.documentElement, snap);
 }
 
-export function pickFolder(): Promise<string | null> {
-  return getSection('app').pickFolder();
+export function pickFolder(options?: { title?: string }): Promise<string | null> {
+  return getSection('app').pickFolder(options);
 }
 
 export function pickFile(): Promise<string | null> {
@@ -652,6 +656,18 @@ export async function exportDiagnostics(): Promise<{ path: string } | null> {
   }
   return unwrapResult(await section.exportDiagnostics());
 }
+
+export async function readReadme(id: string): Promise<ProjectReadmeDto> {
+  return unwrapResult(await window.api.projects.readReadme(id));
+}
+
+export const readProjectReadme = readReadme;
+
+export async function queryRelayUsage(providerId: string, days = 7): Promise<RelayUsageDto> {
+  return unwrapResult(await window.api.balance.usage(providerId, days));
+}
+
+export const queryRelayDailyUsage = queryRelayUsage;
 
 export async function listProjects(): Promise<ProjectDto[]> {
   return unwrapResult(await getSection('projects').list());

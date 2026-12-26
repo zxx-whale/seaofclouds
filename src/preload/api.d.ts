@@ -7,7 +7,9 @@ import type {
 import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole, SettingsPatch, ProjectDto, ProjectPatch, ProviderDto, ProviderInput, ProviderTestInput, ProviderTestResult, SettingsSnapshot, UpdateStateDto } from '../shared/types'
 
 import type { DemandAttachmentData, DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
+import type { EditAction, ProjectReadmeDto, RelayUsageDto } from '../shared/types'
 export interface SeaOfCloudsApi {
+  balance: { usage(providerId: string, days?: number): Promise<ApiResult<RelayUsageDto>> }
   cache: {
     scan(): Promise<ApiResult<CacheStatsDto>>
     clean(categories: CacheCategory[] | 'all'): Promise<ApiResult<CacheCleanResult>>
@@ -65,11 +67,14 @@ export interface SeaOfCloudsApi {
     update(patch: SettingsPatch): Promise<SettingsSnapshot>
   }
   app: {
+    edit(action: EditAction): Promise<ApiResult<void>>
+    quit(): Promise<ApiResult<void>>
     exportDiagnostics(): Promise<ApiResult<{ path: string } | null>>
-    pickFolder(): Promise<string | null>
+    pickFolder(options?: { title?: string }): Promise<string | null>
     pickFile(): Promise<string | null>
   }
   projects: {
+    readReadme(id: string): Promise<ApiResult<ProjectReadmeDto>>
     list(): Promise<ApiResult<ProjectDto[]>>
     add(path: string): Promise<ApiResult<ProjectDto>>
     update(id: string, patch: ProjectPatch): Promise<ApiResult<ProjectDto>>

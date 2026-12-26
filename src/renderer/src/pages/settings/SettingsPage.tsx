@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Download, Upload } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Download, Upload } from 'lucide-react';
 import { Button, Dialog, SegmentedControl, Switch, useToast } from '../../components/ui';
-import { CacheSettingsRows } from '../../components/cache/CacheSettingsRows';
 import { NetworkSettingsSection } from '../../components/settings/NetworkSettingsSection';
 import { NumberSetting } from '../../components/settings/NumberSetting';
-import { ShortcutRecorder } from '../../components/settings/ShortcutRecorder';
+import { PalettePicker } from '../../components/settings/PalettePicker';
+import { RangeSetting } from '../../components/settings/RangeSetting';
 import { UpdatesSection } from '../../components/settings/UpdatesSection';
-import { DEFAULT_SUBMIT_SHORTCUT } from '../../../../shared/shortcuts';
 import { useT } from '../../i18n/I18nProvider';
 import {
   apiErrorDetail,
@@ -19,12 +18,12 @@ import {
   type Theme,
 } from '../../lib/ipc';
 import type { MessageKey } from '../../../../shared/i18n';
+import { PALETTE_LABEL_KEY } from '../../../../shared/palette';
 import { useDemandStore } from '../../stores/demandStore';
 import { useProviderStore } from '../../stores/providerStore';
 import { useSettingsStore } from '../../stores/settingsStore';
 
 type LogLevel = 'debug' | 'info' | 'warn' | 'error';
-type NotificationKey = 'onSuccess' | 'onFailure' | 'onAwaitingAcceptance';
 
 const THEME_OPTIONS: readonly { value: Theme; labelKey: 'theme.light' | 'theme.dark' | 'theme.system' }[] = [
   { value: 'light', labelKey: 'theme.light' },
@@ -51,40 +50,6 @@ const LOG_LEVEL_OPTIONS: readonly { value: LogLevel; labelKey: MessageKey }[] = 
   { value: 'error', labelKey: 'settings.runtime.logLevel.error' },
 ];
 
-const NOTIFICATION_ROWS: readonly {
-  key: NotificationKey;
-  labelKey: MessageKey;
-  descKey: MessageKey;
-}[] = [
-  {
-    key: 'onSuccess',
-    labelKey: 'settings.notifications.onSuccess',
-    descKey: 'settings.notifications.onSuccess.desc',
-  },
-  {
-    key: 'onFailure',
-    labelKey: 'settings.notifications.onFailure',
-    descKey: 'settings.notifications.onFailure.desc',
-  },
-  {
-    key: 'onAwaitingAcceptance',
-    labelKey: 'settings.notifications.onAwaitingAcceptance',
-    descKey: 'settings.notifications.onAwaitingAcceptance.desc',
-  },
-];
-
-const ABOUT_CHANGE_KEYS: readonly MessageKey[] = [
-  'settings.about.change.logo',
-  'settings.about.change.about',
-  'settings.about.change.fontSize',
-  'settings.about.change.timeouts',
-  'settings.about.change.modelPrices',
-  'settings.about.change.updates',
-  'settings.about.change.cache',
-  'settings.about.change.backupDiagnostics',
-  'settings.about.change.version',
-];
-
 export function SettingsPage() {
   const { t, locale } = useT();
   const snapshot = useSettingsStore((s) => s.snapshot);
@@ -93,6 +58,7 @@ export function SettingsPage() {
   const loadProviders = useProviderStore((s) => s.load);
   const refreshDemands = useDemandStore((s) => s.refresh);
   const { toast } = useToast();
+  const [view, setView] = useState<'main' | 'network' | 'palette'>('main');
   const [exportingDiagnostics, setExportingDiagnostics] = useState(false);
   const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
   const [importConfirmOpen, setImportConfirmOpen] = useState(false);
@@ -100,43 +66,14 @@ export function SettingsPage() {
   if (!snapshot) return null;
 
   const { settings } = snapshot;
-  const notifications = snapshot.notifications ?? {
-    onSuccess: true,
-    onFailure: true,
-    onAwaitingAcceptance: true,
-  };
+  const notificationsEnabled = snapshot.notifications?.enabled ?? true;
   const runtime = snapshot.runtime ?? {
     agentConcurrency: 1,
     closeToTray: true,
     autoStart: false,
     logLevel: 'info' as LogLevel,
   };
-  const timeouts = snapshot.timeouts ?? {
-    planMs: 600000,
-    executeMs: 3600000,
-    verifyMs: 900000,
-    permissionConfirmMs: 300000,
-  };
-  const shortcuts = (snapshot as unknown as {
-    shortcuts?: { submitDemand: string };
-  }).shortcuts ?? { submitDemand: DEFAULT_SUBMIT_SHORTCUT };
-
-  const handleShortcutCommit = async (next: string): Promise<boolean> => {
-    try {
-      await update({
-        shortcuts: { submitDemand: next },
-      } as unknown as SettingsPatch);
-      toast({ title: t('settings.shortcuts.saved') });
-      return true;
-    } catch (err) {
-      toast({
-        title: t('errors.settings.updateFailed'),
-        description: apiErrorDetail(err),
-        variant: 'error',
-      });
-      return false;
-    }
-  };
+  const network = snapshot.network ?? { mode: 'system' as const, host: '', port: 7890 };
 
   const applyPatch = async (patch: SettingsPatch): Promise<boolean> => {
     try {
@@ -230,11 +167,59 @@ export function SettingsPage() {
       ? t('settings.appearance.language.zhCN')
       : t('settings.appearance.language.enUS');
 
-  const minutesOf = (ms: number) => Math.round(ms / 60000);
-  // 仅作为 JS 安全整数兜底，不再限制 1440 分钟业务上限。
-  const maxTimeoutMinutes = Math.floor(Number.MAX_SAFE_INTEGER / 60000);
-  const timeoutInvalid = t('settings.timeouts.invalid');
   const concurrencyInvalid = t('settings.runtime.agentConcurrency.invalid');
+
+  const networkSummary =
+    network.mode === 'custom'
+      ? t('settings.network.summary.custom', { host: network.host, port: network.port })
+      : t('settings.network.system');
+
+  if (view === 'network') {
+    return (
+      <div className="settings-page">
+        <div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="settings-back"
+            onClick={() => setView('main')}
+          >
+            <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+            {t('settings.network.back')}
+          </Button>
+        </div>
+        <NetworkSettingsSection />
+      </div>
+    );
+  }
+
+  if (view === 'palette') {
+    return (
+      <div className="settings-page">
+        <div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="settings-back"
+            onClick={() => setView('main')}
+          >
+            <ArrowLeft size={14} strokeWidth={1.5} aria-hidden="true" />
+            {t('settings.network.back')}
+          </Button>
+        </div>
+        <section className="settings-card" aria-labelledby="settings-palette-title">
+          <h2 id="settings-palette-title" className="section-title">
+            {t('settings.appearance.palette')}
+          </h2>
+          <p className="settings-hint">{t('settings.appearance.palette.hint')}</p>
+          <PalettePicker
+            value={settings.palette}
+            onChange={(palette) => void applyPatch({ palette })}
+          />
+        </section>
+      </div>
+    );
+  }
 
   return (
     <div className="settings-page">
@@ -274,15 +259,37 @@ export function SettingsPage() {
             <div className="settings-row-label">
               <span className="settings-label">{t('settings.appearance.fontSize')}</span>
             </div>
-            <NumberSetting
+            <RangeSetting
               label={t('settings.appearance.fontSize')}
-              value={settings.fontSize}
               min={10}
               max={24}
+              step={1}
+              value={settings.fontSize}
               unit={t('settings.appearance.fontSize.unit')}
-              invalidMessage={t('settings.appearance.fontSize.invalid')}
+              onPreview={(fontSize) =>
+                document.documentElement.style.setProperty('--fs-body', `${fontSize}px`)
+              }
               onCommit={(fontSize) => applyPatch({ fontSize })}
             />
+          </div>
+
+          <div className="settings-row">
+            <div className="settings-row-label">
+              <span className="settings-label">{t('settings.appearance.palette')}</span>
+              <span className="settings-hint">
+                {t(PALETTE_LABEL_KEY[settings.palette] as MessageKey)}
+              </span>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="btn--icon"
+              aria-label={t('settings.appearance.palette')}
+              title={t('settings.appearance.palette')}
+              onClick={() => setView('palette')}
+            >
+              <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
+            </Button>
           </div>
         </div>
       </section>
@@ -292,37 +299,17 @@ export function SettingsPage() {
           {t('settings.sections.notifications')}
         </h2>
         <div className="settings-rows">
-          {NOTIFICATION_ROWS.map((row) => (
-            <div key={row.key} className="settings-row">
-              <div className="settings-row-label">
-                <span className="settings-label">{t(row.labelKey)}</span>
-                <span className="settings-hint">{t(row.descKey)}</span>
-              </div>
-              <Switch
-                checked={Boolean(notifications[row.key])}
-                onCheckedChange={(checked) =>
-                  void applyPatch({ notifications: { ...notifications, [row.key]: checked } })
-                }
-                aria-label={t(row.labelKey)}
-              />
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section className="settings-card" aria-labelledby="settings-shortcuts-title">
-        <h2 id="settings-shortcuts-title" className="section-title">
-          {t('settings.sections.shortcuts')}
-        </h2>
-        <div className="settings-rows">
           <div className="settings-row">
             <div className="settings-row-label">
-              <span className="settings-label">{t('settings.shortcuts.submitDemand')}</span>
-              <span className="settings-hint">{t('settings.shortcuts.submitDemand.desc')}</span>
+              <span className="settings-label">{t('settings.notifications.enabled')}</span>
+              <span className="settings-hint">{t('settings.notifications.enabled.desc')}</span>
             </div>
-            <ShortcutRecorder
-              value={shortcuts.submitDemand}
-              onCommit={handleShortcutCommit}
+            <Switch
+              checked={notificationsEnabled}
+              onCheckedChange={(checked) =>
+                void applyPatch({ notifications: { enabled: checked } })
+              }
+              aria-label={t('settings.notifications.enabled')}
             />
           </div>
         </div>
@@ -389,69 +376,24 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <section className="settings-card" aria-labelledby="settings-timeouts-title">
-        <h2 id="settings-timeouts-title" className="section-title">
-          {t('settings.sections.timeouts')}
-        </h2>
+      <section className="settings-card" aria-label={t('settings.sections.network')}>
         <div className="settings-rows">
           <div className="settings-row">
             <div className="settings-row-label">
-              <span className="settings-label">{t('settings.timeouts.plan')}</span>
-              <span className="settings-hint">{t('settings.timeouts.suggest.plan')}</span>
+              <span className="settings-label">{t('settings.sections.network')}</span>
+              <span className="settings-hint">{networkSummary}</span>
             </div>
-            <NumberSetting
-              label={t('settings.timeouts.plan')}
-              value={minutesOf(timeouts.planMs)}
-              min={1}
-              max={maxTimeoutMinutes}
-              unit={t('settings.timeouts.minutes')}
-              invalidMessage={timeoutInvalid}
-              onCommit={(minutes) => applyPatch({ timeouts: { planMs: minutes * 60000 } })}
-            />
+            <Button
+              variant="ghost"
+              size="sm"
+              className="btn--icon"
+              aria-label={t('settings.network.open')}
+              title={t('settings.network.open')}
+              onClick={() => setView('network')}
+            >
+              <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
+            </Button>
           </div>
-
-          <div className="settings-row">
-            <div className="settings-row-label">
-              <span className="settings-label">{t('settings.timeouts.execute')}</span>
-              <span className="settings-hint">{t('settings.timeouts.suggest.execute')}</span>
-            </div>
-            <NumberSetting
-              label={t('settings.timeouts.execute')}
-              value={minutesOf(timeouts.executeMs)}
-              min={1}
-              max={maxTimeoutMinutes}
-              unit={t('settings.timeouts.minutes')}
-              invalidMessage={timeoutInvalid}
-              onCommit={(minutes) => applyPatch({ timeouts: { executeMs: minutes * 60000 } })}
-            />
-          </div>
-
-          <div className="settings-row">
-            <div className="settings-row-label">
-              <span className="settings-label">{t('settings.timeouts.verify')}</span>
-              <span className="settings-hint">{t('settings.timeouts.suggest.verify')}</span>
-            </div>
-            <NumberSetting
-              label={t('settings.timeouts.verify')}
-              value={minutesOf(timeouts.verifyMs)}
-              min={1}
-              max={maxTimeoutMinutes}
-              unit={t('settings.timeouts.minutes')}
-              invalidMessage={timeoutInvalid}
-              onCommit={(minutes) => applyPatch({ timeouts: { verifyMs: minutes * 60000 } })}
-            />
-          </div>
-        </div>
-      </section>
-
-      <NetworkSettingsSection />
-
-      <section className="settings-card" aria-labelledby="settings-cache-title">
-        <h2 id="settings-cache-title" className="section-title">
-          {t('settings.sections.cache')}
-        </h2>
-        <div className="settings-rows">
-          <CacheSettingsRows />
         </div>
       </section>
 
@@ -532,29 +474,6 @@ export function SettingsPage() {
             </>
           }
         />
-      </section>
-
-      <section className="settings-card" aria-labelledby="settings-about-title">
-        <h2 id="settings-about-title" className="section-title">
-          {t('settings.sections.about')}
-        </h2>
-        <div className="settings-rows">
-          <div className="settings-row">
-            <div className="settings-row-label">
-              <span className="settings-label">
-                {t('settings.updates.currentVersion', { version: snapshot.appVersion ?? '' })}
-              </span>
-            </div>
-          </div>
-        </div>
-        <p className="settings-section-hint">{t('settings.about.changesTitle')}</p>
-        <ul>
-          {ABOUT_CHANGE_KEYS.map((key) => (
-            <li key={key} className="form-note">
-              {t(key)}
-            </li>
-          ))}
-        </ul>
       </section>
 
       <UpdatesSection />

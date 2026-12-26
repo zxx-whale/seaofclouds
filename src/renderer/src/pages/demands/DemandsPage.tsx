@@ -4,7 +4,7 @@ import { useT } from '../../i18n/I18nProvider';
 import { apiErrorDetail, apiErrorMessage } from '../../lib/ipc';
 import { useDemandStore } from '../../stores/demandStore';
 import { DemandRow } from '../../components/demand/DemandRow';
-import { Button, EmptyState, useToast } from '../../components/ui';
+import { EmptyState, useToast } from '../../components/ui';
 
 export function DemandsPage() {
   const { t } = useT();
@@ -30,16 +30,6 @@ export function DemandsPage() {
 
   return (
     <section aria-label={t('nav.demands')}>
-      <div className="page-toolbar">
-        <div className="page-toolbar-actions">
-          <Button variant="secondary" onClick={() => void refresh().catch((err) => {
-            toast({ title: apiErrorMessage(t, err), description: apiErrorDetail(err), variant: 'error' });
-          })} disabled={loading}>
-            {loading ? t('common.loading') : t('common.refresh')}
-          </Button>
-        </div>
-      </div>
-
       {sortedDemands.length === 0 ? (
         loading ? (
           <p className="status-text page-status" role="status">

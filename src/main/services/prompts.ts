@@ -36,6 +36,7 @@ const formats = {
 }
 export interface PromptContext {
   requirement: string
+  outputDir?: string
   plan?: PlanDto
   feedback?: string | null
   description?: string
@@ -49,6 +50,9 @@ export interface PromptContext {
 export function buildPrompt(phase: DemandPhase, locale: OutputLocale, context: PromptContext) {
   const t = instructions[locale]
   const lines = ['[OUTPUT_LOCALE=' + locale + ']', '[PHASE=' + phase + ']', t.language, t[phase]]
+  if (context.outputDir) lines.push(locale === 'zh-CN'
+    ? '产物保存到 context.outputDir 指定的目录。项目工作目录、变更收集与回滚范围仍为项目根目录。'
+    : 'Save artifacts in context.outputDir. The working directory, change collection and rollback scope remain the project root.')
   if (context.images?.length) lines.push(t.images)
   if (phase !== 'execute') lines.push(t.format, formats[phase])
   lines.push(JSON.stringify(context))

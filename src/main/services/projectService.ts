@@ -1,8 +1,9 @@
-import { accessSync, constants, existsSync, realpathSync, statSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { accessSync, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readSync, readdirSync, realpathSync, statSync } from 'node:fs'
+import { basename, join, resolve } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type Database from 'better-sqlite3'
-import type { ProjectDto, ProjectPatch } from '../../shared/types'
+import type { ProjectDto, ProjectPatch, ProjectReadmeDto } from '../../shared/types'
+import { isInsideDir, parseReadme } from './readmeParser'
 import { detectGitBranch } from './gitService'
 
 type ProjectRow = {
@@ -27,6 +28,41 @@ export function normalizeProjectPath(path: string): string { return normalizePat
 
 export class ProjectService {
   constructor(private readonly db: Database.Database) {}
+
+  /** 仅打开登记项目根目录中的普通 README，限制实际读取量，拒绝链接越界。 */
+  readReadme(id: string): ProjectReadmeDto {
+    const result = (status: ProjectReadmeDto['status']): ProjectReadmeDto => ({ status, description: '', techStack: '' })
+    let fd: number | undefined
+    try {
+      const project = this.getRow(id)
+      if (!project) return result('failed')
+      const root = realpathSync(project.path)
+      const entry = readdirSync(root, { withFileTypes: true }).find(file => file.name.toLowerCase() === 'readme.md')
+      if (!entry) return result('missing')
+      if (!entry.isFile() || entry.isSymbolicLink()) return result('failed')
+      const path = join(root, entry.name)
+      const before = lstatSync(path)
+      if (!isInsideDir(root, path) || !isInsideDir(root, realpathSync(path))
+        || !before.isFile() || before.isSymbolicLink()) return result('failed')
+      const limit = 256 * 1024
+      if (before.size > limit) return result('tooLarge')
+      fd = openSync(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0))
+      const opened = fstatSync(fd)
+      // 打开后比对文件标识，避免检查与读取之间被替换为其它文件。
+      if (!opened.isFile() || opened.ino !== before.ino || opened.dev !== before.dev) return result('failed')
+      if (opened.size > limit) return result('tooLarge')
+      const buffer = Buffer.alloc(limit + 1)
+      let count = 0
+      while (count < buffer.length) {
+        const bytes = readSync(fd, buffer, count, buffer.length - count, null)
+        if (!bytes) break
+        count += bytes
+      }
+      if (count > limit) return result('tooLarge')
+      return { status: 'ok', ...parseReadme(buffer.subarray(0, count).toString('utf8')) }
+    } catch { return result('failed') }
+    finally { if (fd !== undefined) closeSync(fd) }
+  }
 
   private toDto(row: ProjectRow, demandCount = 0, gitBranch: string | null = null): ProjectDto {
     let ignoreDirs: string[] = []

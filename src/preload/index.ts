@@ -13,6 +13,7 @@ function subscribe<T>(channel: string, callback: (payload: T) => void) {
 }
 
 const api: SeaOfCloudsApi = {
+  balance: { usage: (providerId, days) => ipcRenderer.invoke(M6_CHANNELS.balanceUsage, { providerId, days }) },
   cache: {
     scan: () => ipcRenderer.invoke(M7_CHANNELS.cacheScan),
     clean: categories => ipcRenderer.invoke(M7_CHANNELS.cacheClean, categories),
@@ -70,11 +71,14 @@ const api: SeaOfCloudsApi = {
     update: (patch: SettingsPatch) => ipcRenderer.invoke(SETTINGS_UPDATE_CHANNEL, patch) as Promise<SettingsSnapshot>,
   },
   app: {
+    edit: action => ipcRenderer.invoke(M2_IPC_CHANNELS.appEdit, action),
+    quit: () => ipcRenderer.invoke(M2_IPC_CHANNELS.appQuit),
     exportDiagnostics: () => ipcRenderer.invoke(M2_IPC_CHANNELS.appExportDiagnostics),
-    pickFolder: () => ipcRenderer.invoke(M2_IPC_CHANNELS.appPickFolder) as Promise<string | null>,
+    pickFolder: options => ipcRenderer.invoke(M2_IPC_CHANNELS.appPickFolder, options) as Promise<string | null>,
     pickFile: () => ipcRenderer.invoke(M2_IPC_CHANNELS.appPickFile) as Promise<string | null>,
   },
   projects: {
+    readReadme: id => ipcRenderer.invoke(M2_IPC_CHANNELS.readme, id),
     list: () => ipcRenderer.invoke(M2_IPC_CHANNELS.projectsList) as Promise<ApiResult<ProjectDto[]>>,
     add: (path: string) => ipcRenderer.invoke(M2_IPC_CHANNELS.projectsAdd, path) as Promise<ApiResult<ProjectDto>>,
     update: (id: string, patch: ProjectPatch) => ipcRenderer.invoke(M2_IPC_CHANNELS.projectsUpdate, id, patch) as Promise<ApiResult<ProjectDto>>,

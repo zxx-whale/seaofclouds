@@ -1,0 +1,1 @@
+ALTER TABLE demands ADD COLUMN output_dir TEXT NOT NULL DEFAULT '';

@@ -5,14 +5,12 @@ import {
   type ClipboardEvent,
   type KeyboardEvent,
 } from 'react';
-import { ImagePlus, ClipboardList, X } from 'lucide-react';
+import { History } from 'lucide-react';
 import { matchesShortcut, DEFAULT_SUBMIT_SHORTCUT } from '../../../../shared/shortcuts';
 import { useT } from '../../i18n/I18nProvider';
-import { isActiveDemand } from '../../lib/demand';
 import {
   apiErrorDetail,
   apiErrorMessage,
-  type DemandDto,
 } from '../../lib/ipc';
 import { useAgentStore } from '../../stores/agentStore';
 import { useDemandStore } from '../../stores/demandStore';
@@ -26,12 +24,10 @@ import {
   useToast,
   type SelectOption,
 } from '../../components/ui';
-import { ImageLightbox } from '../../components/demand/ImageLightbox';
-import { hasRole } from '../../../../shared/agentRoles';
-import { ActiveDemandPanel } from './ActiveDemandPanel';
 import { DemandsPage } from '../demands/DemandsPage';
+import { AutomationPage } from '../automation/AutomationPage';
 
-type WorkflowTab = 'current' | 'history';
+type WorkflowTab = 'current' | 'automation';
 
 interface PendingImage {
   id: string;
@@ -67,9 +63,6 @@ export function WorkflowPage() {
   const refreshProjects = useProjectStore((s) => s.refresh);
   const agents = useAgentStore((s) => s.agents);
   const loadAgents = useAgentStore((s) => s.load);
-  const demands = useDemandStore((s) => s.demands);
-  const demandsLoading = useDemandStore((s) => s.loading);
-  const refreshDemands = useDemandStore((s) => s.refresh);
   const createDemand = useDemandStore((s) => s.create);
 
   const [tab, setTab] = useState<WorkflowTab>('current');
@@ -77,12 +70,11 @@ export function WorkflowPage() {
   const [agentId, setAgentId] = useState('');
   const [requirement, setRequirement] = useState('');
   const [images, setImages] = useState<PendingImage[]>([]);
-  const [previewImage, setPreviewImage] = useState<PendingImage | null>(null);
+  const [outputDir, setOutputDir] = useState<string | null>(null);
   const [projectError, setProjectError] = useState(false);
   const [requirementError, setRequirementError] = useState(false);
   const [apiError, setApiError] = useState<unknown>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [trackedIds, setTrackedIds] = useState<Set<string>>(() => new Set());
 
   const submitShortcut = useSettingsStore((s) => {
     const shortcuts = (s.snapshot as unknown as {
@@ -98,44 +90,49 @@ export function WorkflowPage() {
   useEffect(() => {
     void refreshProjects(true).catch(notifyError);
     void loadAgents().catch(notifyError);
-    void refreshDemands().catch(notifyError);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refreshProjects, loadAgents, refreshDemands]);
+  }, [refreshProjects, loadAgents]);
 
-  const executorAgents = useMemo(
-    () => agents.filter((agent) => agent.enabled && Array.isArray(agent.roles) && hasRole(agent, 'execute')),
-    [agents],
+  const project = useMemo(
+    () => projects.find((item) => item.id === projectId),
+    [projects, projectId],
+  );
+
+  const resolveDefaultAgent = (preferredId?: string | null) =>
+    (preferredId ? agents.find((agent) => agent.id === preferredId) : undefined) ??
+    agents.find((agent) => agent.isDefault) ??
+    agents[0];
+
+  const defaultAgent = useMemo(
+    () => resolveDefaultAgent(project?.defaultAgentId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [agents, project?.defaultAgentId],
   );
 
   useEffect(() => {
-    if (executorAgents.length === 0) {
+    if (agents.length === 0) {
       if (agentId !== '') setAgentId('');
       return;
     }
-    if (agentId && executorAgents.some((agent) => agent.id === agentId)) return;
-    const project = projects.find((item) => item.id === projectId);
-    const preferred = project?.defaultAgentId
-      ? executorAgents.find((agent) => agent.id === project.defaultAgentId)
-      : undefined;
-    const fallback =
-      preferred ?? executorAgents.find((agent) => agent.isDefault) ?? executorAgents[0];
-    setAgentId(fallback?.id ?? '');
-  }, [agents, executorAgents, projects, projectId, agentId]);
+    // 当前选中项仍可用则保留；被删除或无选中时回落到项目默认 → 用户默认 Agent → 最早创建。
+    if (agentId && agents.some((agent) => agent.id === agentId)) return;
+    setAgentId(defaultAgent?.id ?? '');
+  }, [agents, defaultAgent, agentId]);
 
   const projectOptions: SelectOption[] = [
     { value: '', label: t('workflow.project.placeholder') },
-    ...projects.map((project) => ({
-      value: project.id,
-      label: project.pathExists
-        ? project.name
-        : t('workflow.project.missing', { name: project.name }),
-      disabled: !project.pathExists,
+    ...projects.map((item) => ({
+      value: item.id,
+      label: item.pathExists
+        ? item.name
+        : t('workflow.project.missing', { name: item.name }),
+      disabled: !item.pathExists,
     })),
   ];
 
   const agentOptions: SelectOption[] =
-    executorAgents.length > 0
-      ? executorAgents.map((agent) => ({
+    agents.length > 0
+      ? agents.map((agent) => ({
           value: agent.id,
           label: agent.isDefault
             ? `${agent.name} (${t('agents.defaultBadge')})`
@@ -147,17 +144,28 @@ export function WorkflowPage() {
     setProjectId(value);
     setProjectError(false);
     setApiError(null);
-    const project = projects.find((item) => item.id === value);
-    const preferred = project?.defaultAgentId
-      ? executorAgents.find((agent) => agent.id === project.defaultAgentId)
-      : undefined;
-    const fallback =
-      preferred ?? executorAgents.find((agent) => agent.isDefault) ?? executorAgents[0];
-    if (fallback) setAgentId(fallback.id);
+    setOutputDir(null);
+    const nextProject = projects.find((item) => item.id === value);
+    const nextAgent = resolveDefaultAgent(nextProject?.defaultAgentId);
+    setAgentId(nextAgent?.id ?? '');
+  };
+
+  const handlePickOutputDir = async () => {
+    if (!project) return;
+    try {
+      // 现有 pickFolder IPC 支持可选标题（由主进程弹窗消费）；这里做兼容调用，不新增 IPC。
+      const pick = window.api.app.pickFolder as unknown as (
+        options?: { title?: string },
+      ) => Promise<string | null>;
+      const picked = await pick({ title: t('workflow.output.pickTitle') });
+      if (picked) setOutputDir(picked);
+    } catch (err) {
+      notifyError(err);
+    }
   };
 
   const submit = async () => {
-    if (submitting || executorAgents.length === 0) return;
+    if (submitting || agents.length === 0) return;
     const missingProject = !projectId;
     const missingRequirement = requirement.trim().length === 0;
     setProjectError(missingProject);
@@ -175,12 +183,15 @@ export function WorkflowPage() {
           dataBase64: commaIndex >= 0 ? image.dataUrl.slice(commaIndex + 1) : image.dataUrl,
         };
       });
-      await createDemand({
+      // CreateDemandInput 由共享层补充 outputDir；这里用交叉类型兼容共享层落盘时序。
+      const payload: Parameters<typeof createDemand>[0] & { outputDir?: string } = {
         projectId,
         agentId: agentId || undefined,
         requirement: requirement.trim(),
         ...(payloadImages.length > 0 ? { images: payloadImages } : {}),
-      });
+        ...(outputDir ? { outputDir } : {}),
+      };
+      await createDemand(payload);
       setRequirement('');
       setImages([]);
       setRequirementError(false);
@@ -270,39 +281,12 @@ export function WorkflowPage() {
     }
   };
 
-  const removeImage = (id: string) => {
-    setImages((previous) => previous.filter((image) => image.id !== id));
-  };
-
-  // Keep demands from this session visible after they reach FAILED/SUCCESS/ABORTED
-  // so the terminal state notice remains on the workflow page.
-  useEffect(() => {
-    setTrackedIds((previous) => {
-      let changed = false;
-      const next = new Set(previous);
-      for (const demand of demands) {
-        if (isActiveDemand(demand) && !next.has(demand.id)) {
-          next.add(demand.id);
-          changed = true;
-        }
-      }
-      return changed ? next : previous;
-    });
-  }, [demands]);
-
-  const displayDemands = useMemo<DemandDto[]>(
-    () =>
-      [...demands]
-        .filter((demand) => isActiveDemand(demand) || trackedIds.has(demand.id))
-        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()),
-    [demands, trackedIds],
-  );
-
-  const isHistory = tab === 'history';
+  const currentOutputDir = outputDir ?? project?.path ?? '';
+  const isAutomation = tab === 'automation';
 
   return (
     <section
-      aria-label={isHistory ? t('nav.demands') : t('nav.requirements')}
+      aria-label={isAutomation ? t('nav.automation') : t('nav.requirements')}
       className="workflow-page"
     >
       <div className="workflow-tabs">
@@ -311,13 +295,13 @@ export function WorkflowPage() {
           value={tab}
           options={[
             { value: 'current', label: t('nav.requirements') },
-            { value: 'history', label: t('nav.demands') },
+            { value: 'automation', label: t('nav.automation') },
           ]}
           onChange={setTab}
         />
       </div>
-      {isHistory ? (
-        <DemandsPage />
+      {isAutomation ? (
+        <AutomationPage />
       ) : (
         <>
           <form
@@ -328,7 +312,6 @@ export function WorkflowPage() {
               void submit();
             }}
           >
-            <h2 className="section-card-title">{t('workflow.form.title')}</h2>
             <div className="form-grid">
               <div className="form-row workflow-selects">
                 <Select
@@ -342,18 +325,51 @@ export function WorkflowPage() {
                   label={t('workflow.agent.label')}
                   value={agentId}
                   options={agentOptions}
-                  disabled={executorAgents.length === 0}
+                  disabled={agents.length === 0}
                   onChange={(event) => {
                     setAgentId(event.target.value);
                     setApiError(null);
                   }}
                   hint={
-                    executorAgents.length === 0 ? t('workflow.agent.noExecutor') : undefined
+                    agents.length === 0 ? t('workflow.agent.noExecutor') : undefined
                   }
                 />
               </div>
               {projects.length === 0 ? (
                 <p className="form-note">{t('workflow.noProjects')}</p>
+              ) : null}
+
+              {project ? (
+                <div className="workflow-output">
+                  <div className="workflow-output-info">
+                    <span className="field-label">{t('workflow.output.label')}</span>
+                    <span className="workflow-output-path" title={currentOutputDir}>
+                      {currentOutputDir}
+                    </span>
+                    {outputDir ? (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setOutputDir(null)}
+                      >
+                        {t('workflow.output.reset')}
+                      </Button>
+                    ) : (
+                      <span className="workflow-output-default">
+                        {t('workflow.output.default')}
+                      </span>
+                    )}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => void handlePickOutputDir()}
+                  >
+                    {t('workflow.output.change')}
+                  </Button>
+                </div>
               ) : null}
 
               <div className="field">
@@ -385,42 +401,26 @@ export function WorkflowPage() {
               <ErrorNotice error={apiError} />
 
               <div className="workflow-submit-row">
-                <div className="workflow-attachments">
+                <div className="workflow-attachment-note" role="status">
                   {images.length > 0 ? (
-                    <ul className="image-thumb-list" aria-label={t('demand.images.title')}>
-                      {images.map((image) => (
-                        <li key={image.id} className="image-thumb-item">
-                          <button
-                            type="button"
-                            className="image-thumb"
-                            aria-label={t('demand.images.open', { name: image.name })}
-                            title={image.name}
-                            onClick={() => setPreviewImage(image)}
-                          >
-                            <img src={image.dataUrl} alt={image.name} />
-                          </button>
-                          <button
-                            type="button"
-                            className="image-thumb-remove"
-                            aria-label={t('demand.images.remove')}
-                            title={t('demand.images.remove')}
-                            onClick={() => removeImage(image.id)}
-                          >
-                            <X size={12} strokeWidth={1.5} aria-hidden="true" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                    <>
+                      <span>{t('workflow.attachment.count', { count: images.length })}</span>
+                      <span aria-hidden="true"> · </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setImages([])}
+                      >
+                        {t('workflow.attachment.clear')}
+                      </Button>
+                    </>
                   ) : null}
-                  <span className="workflow-paste-hint">
-                    <ImagePlus size={14} strokeWidth={1.5} aria-hidden="true" />
-                    {t('workflow.attachment.pasteHint')}
-                  </span>
                 </div>
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={submitting || executorAgents.length === 0}
+                  disabled={submitting || agents.length === 0}
                 >
                   {submitting ? t('workflow.submitting') : t('workflow.submit')}
                 </Button>
@@ -428,38 +428,12 @@ export function WorkflowPage() {
             </div>
           </form>
 
-          <ImageLightbox
-            open={previewImage !== null}
-            onOpenChange={(open) => {
-              if (!open) setPreviewImage(null);
-            }}
-            src={previewImage?.dataUrl ?? ''}
-            name={previewImage?.name ?? ''}
-          />
-
-          <section className="workflow-active" aria-label={t('workflow.active.title')}>
+          <section className="section-card workflow-history" aria-label={t('nav.demands')}>
             <div className="workflow-active-header">
-              <ClipboardList size={16} strokeWidth={1.5} className="workflow-active-icon" aria-hidden="true" />
-              <h2 className="section-card-title">{t('workflow.active.title')}</h2>
+              <History size={16} strokeWidth={1.5} className="workflow-active-icon" aria-hidden="true" />
+              <h2 className="section-card-title">{t('nav.demands')}</h2>
             </div>
-            {displayDemands.length > 0 ? (
-              <div className="workflow-active-list">
-                {displayDemands.map((demand) => (
-                  <ActiveDemandPanel key={demand.id} demand={demand} />
-                ))}
-              </div>
-            ) : demandsLoading ? (
-              <div className="workflow-empty">
-                <p className="form-note" role="status">
-                  {t('common.loading')}
-                </p>
-              </div>
-            ) : (
-              <div className="workflow-empty">
-                <p className="workflow-empty-title">{t('workflow.empty.title')}</p>
-                <p className="form-note">{t('workflow.empty.description')}</p>
-              </div>
-            )}
+            <DemandsPage />
           </section>
         </>
       )}

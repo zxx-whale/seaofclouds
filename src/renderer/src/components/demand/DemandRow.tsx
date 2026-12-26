@@ -20,7 +20,6 @@ import {
 import { useDemandStore } from '../../stores/demandStore';
 import { Button, ErrorNotice, useToast } from '../ui';
 import { DiffPanel } from './DiffPanel';
-import { DemandImages } from './DemandImages';
 import { FailureDetails } from './FailureDetails';
 import { PlanPanel } from './PlanPanel';
 import { ReportPanel } from './ReportPanel';
@@ -148,6 +147,11 @@ export function DemandRow({ demand }: DemandRowProps) {
           <p className="demand-row-meta">
             <span>{demand.projectName}</span>
             <span className="demand-meta-time">{formatDateTime(locale, demand.createdAt)}</span>
+            {(demand.images?.length ?? 0) > 0 ? (
+              <span className="demand-card-attachments">
+                {t('workflow.attachment.count', { count: demand.images?.length ?? 0 })}
+              </span>
+            ) : null}
           </p>
 
           <div className="demand-row-meta demand-row-retry">
@@ -222,7 +226,6 @@ export function DemandRow({ demand }: DemandRowProps) {
       {openPanel ? (
         <div className="demand-panel">
           <h3 className="demand-panel-title">{demand.title}</h3>
-          <DemandImages images={demand.images ?? detail?.demand.images ?? []} className="demand-panel-images" />
           <ErrorNotice error={detailError} />
           {demand.status === 'FAILED' ? <FailureDetails demand={demand} /> : null}
           {openPanel === 'requirement' ? (

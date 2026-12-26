@@ -58,7 +58,9 @@ export class SettingsService {
   getConfig() { return structuredClone(this.config) }
 
   update(patch: SettingsPatch): AppSettings {
-    const { notifications, runtime, timeouts, balance, shortcuts, cache, network, updates, onboardingDone, ...appearance } = settingsPatchSchema.parse(patch)
+    const { notifications, runtime, timeouts, balance, shortcuts, cache, network, updates, onboardingDone, ...rawAppearance } = settingsPatchSchema.parse(patch)
+    // 省略字段不能覆盖已有值，避免无关设置更新把配色或侧栏状态恢复默认。
+    const appearance = Object.fromEntries(Object.entries(rawAppearance).filter(([, value]) => value !== undefined))
     const old = this.config
     const next = appConfigSchema.parse({
       schemaVersion: old.schemaVersion,

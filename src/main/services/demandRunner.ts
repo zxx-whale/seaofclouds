@@ -22,7 +22,7 @@ export interface RunnerConfig {
   log: (payload: DemandLog) => void
   updated: (d: DemandDto, previous?: DemandDto | null) => void
 }
-type Context = { agent: AgentDto; description: string; techStack: string; ignoreDirs: string[]; images: string[] }
+type Context = { outputDir: string; agent: AgentDto; description: string; techStack: string; ignoreDirs: string[]; images: string[] }
 type Job = { controller: AbortController; attempt?: string; finished: Promise<void> }
 type Stage = { result?: CliResult; detail: string | null; log: AttemptLog; controller: AbortController }
 
@@ -92,14 +92,14 @@ export class DemandRunner {
       if (attempt) this.broker.close(attempt)
     }, ms)
     try {
-      const { agent, description, techStack, ignoreDirs, images } = this.context(d, phase, plan)
+      const { agent, description, techStack, ignoreDirs, images, outputDir } = this.context(d, phase, plan)
       if (attempt) {
         store.startAttempt(plan!, agent.id, phase === 'execute' ? 'EXECUTE' : 'VERIFY', attempt, log.path)
         job.attempt = attempt
       }
       config.updated(d)
       log.app(`${phase}Started`)
-      const context: PromptContext = { description, techStack, ignoreDirs, images: images.length ? images : undefined,
+      const context: PromptContext = { outputDir, description, techStack, ignoreDirs, images: images.length ? images : undefined,
         requirement: d.requirement, plan: plan ?? undefined,
         feedback: phase === 'plan' ? plan?.rejectReason : undefined }
       const invoke = async (bridge?: Record<string, string>) => {

@@ -9,7 +9,7 @@ import type { parseReport } from './reportParser'
 import type { CliResult } from './agentAdapters/demandCli'
 import { insertUsage } from './usageService'
 
-const columns = `id,project_id projectId,project_name projectName,project_path projectPath,
+const columns = `id,project_id projectId,project_name projectName,project_path projectPath,COALESCE(NULLIF(output_dir,''),project_path) outputDir,
   agent_id agentId,agent_name agentName,title,requirement,difficulty,estimated_tokens estimatedTokens,status,stage,plan_reject_count planRejectCount,
   exec_retry_count execRetryCount,failure_code failureCode,failure_detail failureDetail,
   failure_step failureStep,failed_at failedAt,current_plan_id currentPlanId,rolled_back_at rolledBackAt,

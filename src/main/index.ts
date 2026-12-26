@@ -112,6 +112,14 @@ if (!gotLock) {
               snapshot &&
               snapshot.settings &&
               ['light', 'dark', 'system'].includes(snapshot.settings.theme) &&
+              !('accent' in snapshot.settings) &&
+              snapshot.settings.palette === 'mist-teal' &&
+              snapshot.settings.sidebarWidth >= 200 && snapshot.settings.sidebarWidth <= 320 &&
+              snapshot.settings.sidebarWidth === 240 && typeof snapshot.settings.sidebarCollapsed === 'boolean' &&
+              snapshot.notifications.enabled === true && snapshot.balance.currency === 'cny' &&
+              snapshot.appVersion === '0.2.1' &&
+              document.documentElement.dataset.palette === 'mist-teal' &&
+              getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() === '#0b1211' &&
               Number.isInteger(snapshot.settings.fontSize) && snapshot.settings.fontSize >= 10 && snapshot.settings.fontSize <= 24 &&
               ['system', 'zh-CN', 'en-US'].includes(snapshot.settings.language) &&
               ['zh-CN', 'en-US'].includes(snapshot.resolvedLocale) &&
@@ -128,7 +136,7 @@ if (!gotLock) {
       window.webContents.once('did-finish-load', () => { void validateRendererBridge() })
       setTimeout(() => {
         const snapshot = settingsService.snapshot()
-        const passed = !window.isDestroyed() && trayCreated && Boolean(database?.open) && Boolean(snapshot.settings) && apiReady && settingsReady
+        const passed = !window.isDestroyed() && trayCreated && Boolean(database?.open) && Boolean(snapshot.settings) && apiReady && settingsReady && window.getBackgroundColor().toLowerCase() === '#0b1211'
         console.log(`[smoke] window=${!window.isDestroyed() ? 1 : 0} tray=${trayCreated ? 1 : 0} db=${database?.open ? 1 : 0} appJson=${snapshot.settings ? 1 : 0} api=${apiReady ? 1 : 0} settings=${settingsReady ? 1 : 0}`)
         if (!passed) process.exitCode = 1
         app.quit()

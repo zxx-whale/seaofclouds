@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { ipcMain } from 'electron'
+import { balanceUsageInputSchema } from '../../shared/schemas'
 import { M6_CHANNELS } from '../../shared/constants'
 import type { ApiResult } from '../../shared/types'
 import { getDataDir } from '../db'
@@ -17,6 +18,12 @@ export function registerUsageIpc(db: Database.Database): void {
     }
   }
   ipcMain.handle(M6_CHANNELS.usageSummary, (_event, days: unknown) => handle(() => usage.summary(days)))
+  ipcMain.handle(M6_CHANNELS.balanceUsage, async (_event, input: unknown) => {
+    const parsed = balanceUsageInputSchema.safeParse(input)
+    if (!parsed.success) return fail('usage.invalidInput')
+    try { return ok(await balance.usage(parsed.data.providerId, parsed.data.days)) }
+    catch { return fail('balance.queryFailed') }
+  })
   ipcMain.handle(M6_CHANNELS.balanceQuery, async () => {
     try {
       const result = await balance.queryAll()

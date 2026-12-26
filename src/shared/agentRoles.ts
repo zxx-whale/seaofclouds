@@ -26,3 +26,9 @@ export function pickVerifier(agents: AgentDto[], excludeIds: string[]): AgentDto
   return agents.filter(a => a.enabled && hasRole(a, 'verify') && !excludeIds.includes(a.id))
     .sort(preferred)[0] ?? null
 }
+
+/** 项目默认执行者优先，其次全局默认和创建时间，不修改原数组。 */
+export function pickDefaultExecutor(agents: AgentDto[], projectAgentId?: string | null): AgentDto | null {
+  const eligible = agents.filter(a => a.enabled && hasRole(a, 'execute'))
+  return eligible.find(a => a.id === projectAgentId) ?? eligible.sort(preferred)[0] ?? null
+}

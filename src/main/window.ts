@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { translate } from '../shared/i18n'
 import { i18nService } from './services/i18nService'
 import { settingsService } from './services/settingsService'
+import { PALETTE_WINDOW_COLORS } from '../shared/palette'
 
 let mainWindow: BrowserWindow | null = null
 let quitting = false
@@ -15,14 +16,12 @@ export function getMainWindow(): BrowserWindow | null {
   return mainWindow
 }
 
-const TITLEBAR_OVERLAY = {
-  dark: { color: '#010102', symbolColor: '#F7F8F8' },
-  light: { color: '#fafafa', symbolColor: '#171717' },
-} as const
-
 export function applyWindowTheme(theme: 'light' | 'dark'): void {
   if (!mainWindow || mainWindow.isDestroyed()) return
-  mainWindow.setTitleBarOverlay({ ...TITLEBAR_OVERLAY[theme], height: 40 })
+  // 每次重读配色，设置更新与系统主题更新都能同步到原生窗口区域。
+  const { canvas, ink } = PALETTE_WINDOW_COLORS[settingsService.get().palette][theme]
+  mainWindow.setBackgroundColor(canvas)
+  mainWindow.setTitleBarOverlay({ color: canvas, symbolColor: ink, height: 40 })
 }
 
 export function updateWindowTitle(): void {
@@ -31,14 +30,17 @@ export function updateWindowTitle(): void {
 }
 
 export function createMainWindow(smoke = false): BrowserWindow {
+  const snap = settingsService.snapshot()
+  const { canvas, ink } = PALETTE_WINDOW_COLORS[snap.settings.palette][snap.resolvedTheme]
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     minWidth: 960,
     minHeight: 640,
     titleBarStyle: 'hidden',
+    backgroundColor: canvas,
     titleBarOverlay: {
-      ...TITLEBAR_OVERLAY.dark,
+      color: canvas, symbolColor: ink,
       height: 40,
     },
     show: false,

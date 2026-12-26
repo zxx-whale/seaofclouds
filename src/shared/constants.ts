@@ -1,3 +1,12 @@
+import { DEFAULT_PALETTE } from './palette'
+
+export const SIDEBAR_DEFAULT = 240
+export const SIDEBAR_MIN = 200
+export const SIDEBAR_MAX = 320
+export const SIDEBAR_STEP = 8
+export const SIDEBAR_COLLAPSED_WIDTH = 56
+export const EDIT_ACTIONS = ['undo', 'redo', 'cut', 'copy', 'paste', 'delete', 'selectAll'] as const
+
 export const APP_NAME = 'seaofclouds'
 export const SCHEMA_VERSION = 3
 export const SETTINGS_UPDATED_EVENT = 'settings.updated'
@@ -5,6 +14,9 @@ export const SETTINGS_GET_CHANNEL = 'settings:get'
 export const SETTINGS_UPDATE_CHANNEL = 'settings:update'
 
 export const M2_IPC_CHANNELS = {
+  appEdit: 'app:edit',
+  appQuit: 'app:quit',
+  readme: 'projects:readme',
   appPickFolder: 'app:pickFolder',
   appPickFile: 'app:pickFile',
   appExportDiagnostics: 'app:exportDiagnostics',
@@ -38,6 +50,9 @@ export type AgentKind = (typeof AGENT_KINDS)[number]
 
 export const DEFAULT_SETTINGS = {
   theme: 'dark',
+  palette: DEFAULT_PALETTE,
+  sidebarCollapsed: false,
+  sidebarWidth: SIDEBAR_DEFAULT,
   fontSize: 14,
   language: 'system',
 } as const
@@ -72,7 +87,7 @@ export const M5_EVENT = 'automation.updated' as const
 
 export const M6_CHANNELS = {
   usageSummary: 'usage:summary',
-  balanceQuery: 'balance:query',
+  balanceQuery: 'balance:query', balanceUsage: 'balance:usage',
 } as const
 
 export const M7_CHANNELS = {

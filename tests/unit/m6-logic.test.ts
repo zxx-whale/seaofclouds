@@ -286,13 +286,14 @@ describe('中转站余额与用量', () => {
       { providerId: 'unsupported', status: 'unsupported' },
     ])
     const requested = fetchImpl.mock.calls.map(call => String(call[0]))
-    expect(requested).toHaveLength(5)
+    expect(requested).toHaveLength(6)
     expect(requested).toEqual(expect.arrayContaining([
       'https://fallback.example/v1/dashboard/billing/subscription',
       'https://fallback.example/dashboard/billing/subscription',
       expect.stringContaining('https://fallback.example/dashboard/billing/usage?'),
       'https://unauthorized.example/dashboard/billing/subscription',
       'https://bad-json.example/dashboard/billing/subscription',
+      'https://bad-json.example/v1/usage',
     ]))
     expect(JSON.stringify(items)).not.toContain('relay-secret')
   })
@@ -340,9 +341,9 @@ it('提供商启用状态可经 IPC 持久化并返回最新 DTO', async () => {
   expect(await handler({} as Electron.IpcMainInvokeEvent, 'provider', 'false')).toEqual({ ok: false, error: { code: 'unknown' } })
 })
 
-it('需求附件迁移为版本 5，并创建、列出、读取且只将安全绝对路径写入计划上下文', () => {
+it('需求附件迁移为版本 6，并创建、列出、读取且只将安全绝对路径写入计划上下文', () => {
   const { db, dir, service } = demandFixture()
-  expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get()).toEqual({ version: 5 })
+  expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get()).toEqual({ version: 6 })
   const dataBase64 = Buffer.from('screenshot-bytes').toString('base64')
   const demand = service.create({ projectId: 'p', requirement: '检查截图', images: [
     { name: 'C:\\work\\screen.png', mime: 'image/png', dataBase64 },
@@ -433,15 +434,18 @@ it('余额阈值默认 20，关闭、部分更新和重新加载保持一致，�
   const settings = new SettingsService()
   settings.load()
   expect(settings.snapshot().balance.warnThreshold).toBe(20)
+  expect(settings.snapshot().balance.currency).toBe('cny')
   expect(settings.snapshot().shortcuts.submitDemand).toBe(DEFAULT_SUBMIT_SHORTCUT)
   settings.update({ balance: { warnThreshold: 1e9 } })
   expect(settings.snapshot().balance.warnThreshold).toBe(1e9)
   settings.update({ balance: { warnThreshold: 0 } })
+  settings.update({ balance: { currency: 'usd' } })
+  expect(settings.snapshot().balance.currency).toBe('usd')
   settings.update({ language: 'zh-CN', balance: {} })
   for (const warnThreshold of [-1, 1e9 + 1, NaN]) expect(() => settings.update({ balance: { warnThreshold } })).toThrow()
   const restored = new SettingsService()
   restored.load()
-  expect(restored.snapshot()).toMatchObject({ balance: { warnThreshold: 0 }, settings: { language: 'zh-CN' },
+  expect(restored.snapshot()).toMatchObject({ balance: { warnThreshold: 0, currency: 'usd' }, settings: { language: 'zh-CN' },
     shortcuts: { submitDemand: DEFAULT_SUBMIT_SHORTCUT } })
 })
 

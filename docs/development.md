@@ -25,6 +25,7 @@ pnpm dev
 | `pnpm exec electron-vite build` | 仅构建到 `out/` |
 | `pnpm smoke` | 冒烟测试：隔离数据目录启动应用，校验窗口、托盘、数据库、`app.json`、`window.api` 与设置快照 |
 | `pnpm build` | 构建并调用 electron-builder 打包到 `release/` |
+| `pnpm release` | 构建、打包并上传到 GitHub Releases（草稿） |
 
 ## 环境变量
 
@@ -50,11 +51,44 @@ pnpm dev
 ## 打包与发布
 
 ```bash
-pnpm build
+pnpm build     # 仅本地打包到 release/
+pnpm release   # 构建 + 打包 + 上传草稿 Release（需要 GH_TOKEN）
 ```
 
-- 使用 `electron-builder.yml`：Windows NSIS 安装包，多语言安装器（简体中文 / 英文），输出目录 `release/`。
+- 使用 `electron-builder.yml`：Windows NSIS 安装包，多语言安装器（简体中文 / 英文），输出目录 `release/`，产物命名 `seaofclouds-<version>-x64-setup.exe`。
 - 权限审批脚本 `resources/hooks/permission-bridge.mjs` 通过 `extraResources` 复制到安装目录（打包后位于 `resourcesPath/hooks`）。
-- 代码签名：默认 `forceCodeSigning: false`，发布时通过 `CSC_LINK` / `CSC_KEY_PASSWORD` 注入证书。
-- 自动更新：`publish.provider: generic`，`publish.url` 为占位地址，发布前替换为真实更新源；应用内可在「设置 → 版本更新」覆盖更新源。更新流程为检查 → 用户确认下载 → 进度 → 下载完成后由用户确认安装。
+- 分发渠道：GitHub Releases（`publish: { provider: github, owner: zxx-whale, repo: seaofclouds, releaseType: draft }`）。仓库需为公开仓库，否则匿名客户端无法下载更新。electron-builder 会自动生成并上传 `latest.yml` 与 `.blockmap`。
+- 发布前准备环境变量：
+
+  ```powershell
+  $env:ELECTRON_BUILDER_BINARIES_MIRROR = "https://npmmirror.com/mirrors/electron-builder-binaries/"
+  $env:GH_TOKEN = "<GitHub PAT，含 repo 权限>"
+  ```
+
+  首次打包会下载 NSIS / winCodeSign 资源到 `%LOCALAPPDATA%\electron-builder\Cache`。产物先跑 `release/win-unpacked/seaofclouds.exe` 验活，再装 NSIS 安装包。
+- 发布步骤：改 `package.json` 版本号及关于弹窗（`AboutDialog`）使用的 `settings.about.change.*` 更新文案 → `pnpm check:i18n` → `pnpm typecheck` → `pnpm test` → `pnpm exec electron-vite build` → `pnpm smoke` → `pnpm release` → 在 GitHub 核对 Release 资产（exe / `latest.yml` / `*.blockmap`）并手动 Publish 草稿。
+- 代码签名：默认 `forceCodeSigning: false`，暂未签名，安装时会触发 SmartScreen 提示；发布时通过 `CSC_LINK` / `CSC_KEY_PASSWORD` 注入证书即可补齐。
+- 自动更新：打包时依据 `publish` 生成 `app-update.yml`；应用内「设置 → 版本更新」的 `updates.feedUrl` 非空时会覆盖为自定义 generic 源（可用于镜像）。更新流程为检查 → 用户确认下载 → 进度 → 下载完成后由用户确认安装。
 - 开发环境（未打包）不执行自动更新检查，状态显示为 `disabled/dev`。
+
+
+## 0.2.1 开发核对
+
+本版不新增安装依赖。四套配色选 1，默认雾青，币种仅 ￥ / $ 二选一且不换算。侧栏宽度为 200–320px，默认 240px，折叠后 56px。顶栏包含「应用 / 编辑 / 关于」。
+
+侧栏无分组，按「需求 / 项目 / Agent / 缓存」顺序平铺 4 项，不显示设置或自动化入口。设置的菜单入口为顶栏「应用 → 设置」。需求页包含「需求 / 自动化」两个 tab，需求表单下方显示历史需求列表。设置页的「配色」行通过右箭头进入独立子页，子页中显示四套配色卡并提供返回按钮，与网络子页的进入方式一致。项目配置字段标签为「Agent」，README 预填保留并静默进行。
+
+共享契约与主进程改动可先独立测试。配色测试读取实际 CSS，需待四套深浅令牌落盘后执行，不能把旧 CSS 下的失败视为已通过。
+
+```bash
+pnpm exec vitest run tests/unit/m4-logic.test.ts tests/unit/m9-settings.test.ts tests/unit/m9-appearance.test.ts tests/unit/m9-readme.test.ts tests/unit/m9-balance.test.ts
+pnpm exec vitest run tests/unit/m9-palette.test.ts
+```
+
+`pnpm smoke` 会额外检查默认雾青深色的 DOM 配色、画布颜色与原生窗口背景一致，以及币种、通知、侧栏默认值。它的单行输出格式保持不变。单测使用替身网络响应，真实中转站接口支持程度和界面交互需另行验收。
+
+余额与近 7 天用量支持 OpenAI 兼容 billing 和 Sub2API `GET /v1/usage`，按提供商 URL 同源派生并自动尝试回退。余额仅在 billing 返回无效响应时回退，每日用量在 billing 全部候选失败后回退。Sub2API 的实际扣费优先采用 `actual_cost`，每日缺失日期补 0，不执行 billing 的美分换算。请求仍统一使用 Bearer、8 秒超时、64KB 上限和禁止重定向。`m9-balance.test.ts` 使用模拟响应验证 HTML 200 回退、日期补全、非法值及脱敏，既有 billing 成功路径的七次并发和两组十四次候选请求断言保持不变。
+
+本轮提供的接口验收记录已确认 hualong 支持该 Sub2API 接口。这里的单元测试使用模拟响应，真实站点与界面联调仍由集成验收确认。
+
+0.2.1 安装包命名示例为 `seaofclouds-0.2.1-x64-setup.exe`。本轮开发与自检不运行打包或发布命令。

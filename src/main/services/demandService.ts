@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, statSync, closeSync, lstatSync, mkdirSync, openSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, relative, resolve, sep, join } from 'node:path'
 import type Database from 'better-sqlite3'
 import type { AgentDto, DemandAttachmentData, DemandDto, DemandImageInput, DemandInput, LogOptions, PermissionDto, PlanDto } from '../../shared/types'
-import { hasRole, pickPlanner, pickVerifier } from '../../shared/agentRoles'
+import { hasRole, pickDefaultExecutor, pickPlanner, pickVerifier } from '../../shared/agentRoles'
 import { estimateTokens } from '../../shared/tokens'
 import type { DemandPhase } from './prompts'
 import { AgentRegistry, isExecutable } from './agentRegistry'
@@ -90,7 +90,7 @@ export class DemandService {
   }
 
   /** 入队和真正启动前均检查，防止等待期间路径失效、Agent 被禁用或权限被撤回。 */
-  private context(d: { id?: string; projectId: string; agentId?: string; projectPath?: string }, phase: DemandPhase, plan?: PlanDto | null) {
+  private context(d: { id?: string; projectId: string; agentId?: string; projectPath?: string; outputDir?: string }, phase: DemandPhase, plan?: PlanDto | null) {
     const { id, projectId, agentId, projectPath: expectedPath } = d
     const project = this.db.prepare(`SELECT name,path,default_agent_id,description,tech_stack,ignore_dirs_json
       FROM projects WHERE id=? AND deleted_at IS NULL`).get(projectId) as {
@@ -98,12 +98,15 @@ export class DemandService {
       } | undefined
     if (!project) throw new DemandError('demand.projectRequired')
     if (!isReadableDirectory(project.path) || (expectedPath && expectedPath !== project.path)) throw new DemandError('demand.pathMissing')
+    const outputDir = d.outputDir?.trim() || project.path
+    // 产物可写到用户选定的项目外目录，但必须是已存在的绝对目录。
+    try {
+      if (!isAbsolute(outputDir) || !statSync(outputDir).isDirectory()) throw new Error()
+      accessSync(outputDir, constants.W_OK)
+    } catch { throw new DemandError('demand.invalidOutputDir') }
     const agents = new AgentRegistry(this.db).list()
-    // shortcut: deploy role is display/config only until automated dispatch exists
-    const preferred = agents.find(a => a.enabled && a.id === project.default_agent_id)
-      ?? agents.find(a => a.enabled && a.isDefault)
     const executor = agentId !== undefined ? agents.find(a => a.id === agentId)
-      : preferred && hasRole(preferred, 'execute') ? preferred : agents.find(a => a.enabled && hasRole(a, 'execute'))
+      : pickDefaultExecutor(agents, project.default_agent_id)
     if (agentId !== undefined && !executor?.enabled) throw new DemandError('demand.agentUnavailable')
     if (!executor || !hasRole(executor, 'execute')) throw new DemandError('demand.roleMissing', { role: 'execute' })
     checkAgent(executor)
@@ -115,7 +118,7 @@ export class DemandService {
     if (!verifier) throw new DemandError('demand.roleMissing', { role: 'verify' })
     const agent = phase === 'plan' ? planner : phase === 'execute' ? executor : verifier
     if (agent !== executor) checkAgent(agent)
-    return { project, executor, agent, description: project.description, techStack: project.tech_stack,
+    return { project, executor, agent, outputDir, description: project.description, techStack: project.tech_stack,
       ignoreDirs: JSON.parse(project.ignore_dirs_json) as string[], images: id ? this.imagePaths(id) : [] }
   }
 
@@ -162,7 +165,7 @@ export class DemandService {
     if (!input.projectId.trim()) throw new DemandError('demand.projectRequired')
     if (!input.requirement.trim()) throw new DemandError('demand.requirementRequired')
     const images = prepareImages(input.images)
-    const { project, executor } = this.context(input, 'plan')
+    const { project, executor, outputDir } = this.context(input, 'plan')
     const difficulty = input.difficulty ?? 'medium'
     const title = Array.from(input.requirement.trim().split(/[\r\n]/)[0]).slice(0, 60).join('')
     const id = randomUUID()
@@ -173,9 +176,9 @@ export class DemandService {
     try {
       this.db.transaction(() => {
         this.db.prepare(`INSERT INTO demands(id,project_id,project_name,project_path,agent_id,agent_name,title,requirement,
-          difficulty,estimated_tokens,status,stage,ui_locale,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+          difficulty,estimated_tokens,status,stage,ui_locale,created_at,updated_at,output_dir) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
           .run(id, input.projectId, project.name, project.path, executor.id, executor.name, title, input.requirement,
-            difficulty, estimateTokens(difficulty, input.requirement), state.status, state.stage, this.config.locale(), now, now)
+            difficulty, estimateTokens(difficulty, input.requirement), state.status, state.stage, this.config.locale(), now, now, outputDir || project.path)
         if (!images.length) return
 
         const attachmentRoot = resolve(this.config.dataDir, 'attachments')

@@ -1,15 +1,10 @@
 import type { BalanceItemDto, BalanceQueryResult } from './ipc';
+import type { BalanceCurrency } from '../../../shared/types';
 
-/** Fixed 8-colour palette; warm/cool alternation, readable on both light and dark surfaces. */
+/** 图表取当前配色的语义变量，切换配色与深浅主题后自动更新。 */
 export const CHART_COLORS = [
-  '#5e6ad2',
-  '#f08c00',
-  '#2f9e44',
-  '#d6336c',
-  '#1c7ed6',
-  '#e5484d',
-  '#0c8599',
-  '#ae3ec9',
+  'var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)',
+  'var(--chart-4)', 'var(--chart-5)', 'var(--chart-6)',
 ] as const;
 
 export function chartColor(index: number): string {
@@ -38,23 +33,10 @@ export function hasLowBalance(
   return (balance as BalanceQueryResult).items.some((item) => isBalanceLow(item, threshold));
 }
 
-const CURRENCY_SYMBOL: Record<string, string> = {
-  CNY: '¥',
-  USD: '$',
-  EUR: '€',
-  JPY: '¥',
-  GBP: '£',
-  HKD: 'HK$',
-};
-
-/** Format an amount with two decimals in its native currency (no conversion). */
-export function formatBalance(amount: number | undefined, currency?: string): string {
+/** 只切换显示符号，不进行汇率换算，异常金额回退为零。 */
+export function formatBalance(amount: number | undefined, mode: BalanceCurrency = 'cny'): string {
   const value = typeof amount === 'number' && Number.isFinite(amount) ? amount : 0;
-  const fixed = value.toFixed(2);
-  const code = (currency ?? '').trim().toUpperCase();
-  if (!code) return fixed;
-  const symbol = CURRENCY_SYMBOL[code];
-  return symbol ? `${symbol} ${fixed}` : `${fixed} ${code}`;
+  return `${mode === 'usd' ? '$' : '￥'}${value.toFixed(2)}`;
 }
 
 function trimDecimal(value: number): string {

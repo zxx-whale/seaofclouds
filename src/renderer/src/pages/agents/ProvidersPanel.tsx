@@ -21,6 +21,7 @@ import {
   errorMessageKey,
   getProviderEnvAvailable,
   providerModelsOf,
+  type BalanceCurrency,
   type ProviderDto,
   type ProviderInputWithModels,
   type ProviderTestInputWithModels,
@@ -79,6 +80,7 @@ interface ProviderForm {
   enabled: boolean;
   hasKey: boolean;
   maskedKey: string;
+  currency: BalanceCurrency;
 }
 
 interface FormErrors {
@@ -131,6 +133,7 @@ function buildFromPreset(t: TFunction, preset: ProviderPreset | undefined): Prov
     enabled: true,
     hasKey: false,
     maskedKey: '',
+    currency: 'cny',
   };
 }
 
@@ -150,6 +153,7 @@ function buildCustomForm(provider?: ProviderDto): ProviderForm {
       enabled: true,
       hasKey: false,
       maskedKey: '',
+      currency: 'cny',
     };
   }
   return {
@@ -166,6 +170,7 @@ function buildCustomForm(provider?: ProviderDto): ProviderForm {
     enabled: provider.enabled,
     hasKey: provider.hasKey,
     maskedKey: provider.maskedKey,
+    currency: 'cny',
   };
 }
 
@@ -287,14 +292,20 @@ export function ProvidersPanel() {
   }, [dialogOpen, activeEnvKey]);
 
   const openCreate = () => {
-    setForm(buildFromPreset(t, defaultPreset()));
+    setForm({
+      ...buildFromPreset(t, defaultPreset()),
+      currency: settingsSnapshot?.balance?.currency ?? 'cny',
+    });
     resetTransient();
     setEditing(false);
     setDialogOpen(true);
   };
 
   const openEdit = (provider: ProviderDto) => {
-    setForm(buildEditForm(t, provider));
+    setForm({
+      ...buildEditForm(t, provider),
+      currency: settingsSnapshot?.balance?.currency ?? 'cny',
+    });
     resetTransient();
     setEditing(true);
     setDialogOpen(true);
@@ -303,7 +314,10 @@ export function ProvidersPanel() {
   const closeDialog = () => {
     setDialogOpen(false);
     setEditing(false);
-    setForm(buildFromPreset(t, defaultPreset()));
+    setForm({
+      ...buildFromPreset(t, defaultPreset()),
+      currency: settingsSnapshot?.balance?.currency ?? 'cny',
+    });
     resetTransient();
   };
 
@@ -330,6 +344,7 @@ export function ProvidersPanel() {
           enabled: prev.enabled,
           hasKey: prev.hasKey,
           maskedKey: prev.maskedKey,
+          currency: prev.currency,
         };
       }
       const base = buildFromPreset(t, defaultPreset());
@@ -341,6 +356,7 @@ export function ProvidersPanel() {
         enabled: prev.enabled,
         hasKey: prev.hasKey,
         maskedKey: prev.maskedKey,
+        currency: prev.currency,
       };
     });
     setFormErrors({});
@@ -360,6 +376,7 @@ export function ProvidersPanel() {
       hasKey: prev.hasKey,
       maskedKey: prev.maskedKey,
       enabled: prev.enabled,
+      currency: prev.currency,
     }));
     setFormErrors({});
     setFormError(null);
@@ -524,6 +541,29 @@ export function ProvidersPanel() {
     { value: '', label: t('providers.protocol.placeholder') },
     ...PROTOCOL_OPTIONS.map((item) => ({ value: item.value, label: t(item.labelKey) })),
   ];
+
+  const currencyOptions: SelectOption[] = [
+    { value: 'cny', label: t('balance.currency.cny') },
+    { value: 'usd', label: t('balance.currency.usd') },
+  ];
+
+  const handleCurrencyChange = async (raw: string) => {
+    const currency: BalanceCurrency = raw === 'usd' ? 'usd' : 'cny';
+    setForm((prev) => ({ ...prev, currency }));
+    try {
+      await updateSetting({ balance: { currency } });
+    } catch (err) {
+      setForm((prev) => ({
+        ...prev,
+        currency: settingsSnapshot?.balance?.currency ?? 'cny',
+      }));
+      toast({
+        title: t('errors.settings.updateFailed'),
+        description: apiErrorDetail(err),
+        variant: 'error',
+      });
+    }
+  };
 
   const canFetchModels =
     Boolean(form.protocol) && form.baseUrl.trim().length > 0 && !fetching && !saving && !testing;
@@ -711,9 +751,15 @@ export function ProvidersPanel() {
           <h2 id="providers-saved-title" className="section-card-title">
             {t('providers.list.title')}
           </h2>
-          <Button size="sm" variant="primary" onClick={openCreate}>
-            <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
-            {t('providers.new')}
+          <Button
+            size="sm"
+            variant="primary"
+            className="btn--icon"
+            aria-label={t('providers.new')}
+            title={t('providers.new')}
+            onClick={openCreate}
+          >
+            <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
           </Button>
         </div>
         {loading && providers.length === 0 ? (
@@ -927,11 +973,11 @@ export function ProvidersPanel() {
               value={settingsSnapshot?.balance?.warnThreshold ?? 0}
               min={0}
               max={1e9}
-              unit={t('settings.billing.unit')}
+              unit={t(form.currency === 'usd' ? 'balance.currency.usd' : 'balance.currency.cny')}
               invalidMessage={t('settings.billing.invalid')}
               onCommit={async (warnThreshold) => {
                 try {
-                  await updateSetting({ balance: { warnThreshold } });
+                  await updateSetting({ balance: { warnThreshold, currency: form.currency } });
                   return true;
                 } catch (err) {
                   toast({
@@ -942,6 +988,16 @@ export function ProvidersPanel() {
                   return false;
                 }
               }}
+            />
+          </div>
+
+          <div className="settings-row settings-row--stack">
+            <Select
+              label={t('settings.billing.currency')}
+              value={form.currency}
+              options={currencyOptions}
+              hint={t('balance.currency.hint')}
+              onChange={(event) => void handleCurrencyChange(event.target.value)}
             />
           </div>
 

@@ -1,9 +1,11 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
+import { CommandPalette } from '../components/CommandPalette';
 import { useT } from '../i18n/I18nProvider';
 import { useSettingsStore } from '../stores/settingsStore';
 import { PageHeader } from './PageHeader';
 import { Sidebar } from './Sidebar';
-import { getRouteTitleKey } from './routes';
+import { TopMenuBar } from './TopMenuBar';
+import { getRouteTitleKey, shouldHidePageHeader } from './routes';
 
 export function AppShell() {
   const location = useLocation();
@@ -14,11 +16,15 @@ export function AppShell() {
   }
   return (
     <div className="app-frame">
-      <div className="titlebar" aria-hidden="true" />
+      <div className="titlebar">
+        <TopMenuBar />
+      </div>
       <div className="app-shell">
         <Sidebar />
         <main className="app-main">
-          <PageHeader title={t(getRouteTitleKey(location.pathname))} />
+          {shouldHidePageHeader(location.pathname) ? null : (
+            <PageHeader title={t(getRouteTitleKey(location.pathname))} />
+          )}
           <div className="page-scroll">
             <div className="page-content page-enter" key={location.pathname}>
               <Outlet />
@@ -26,6 +32,7 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      <CommandPalette />
     </div>
   );
 }

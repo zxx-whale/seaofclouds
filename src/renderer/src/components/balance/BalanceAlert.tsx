@@ -18,6 +18,7 @@ export function BalanceAlert() {
   const startedRef = useRef(false);
 
   const threshold = snapshot?.balance?.warnThreshold ?? 0;
+  const currency = snapshot?.balance?.currency ?? 'cny';
 
   useEffect(() => {
     if (!snapshot || startedRef.current) return;
@@ -34,12 +35,12 @@ export function BalanceAlert() {
       title: t('balance.alert.title'),
       description: t('balance.alert.body', {
         name: lowItem.providerName,
-        balance: formatBalance(lowItem.balance, lowItem.currency),
-        threshold: formatBalance(threshold, lowItem.currency),
+        balance: formatBalance(lowItem.balance, currency),
+        threshold: formatBalance(threshold, currency),
       }),
       variant: 'error',
     });
-  }, [snapshot, balance, threshold, t, toast]);
+  }, [snapshot, balance, threshold, currency, t, toast]);
 
   return null;
 }

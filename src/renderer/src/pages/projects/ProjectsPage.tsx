@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { AlertCircle, FolderOpen, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { AlertCircle, FolderOpen, Pencil, Plus, X } from 'lucide-react';
 import {
   Button,
   Dialog,
@@ -30,6 +30,16 @@ interface ConfigForm {
   ignoreDirs: string[];
 }
 
+interface ReadmeResultDto {
+  status: 'ok' | 'missing' | 'tooLarge' | 'failed';
+  description: string;
+  techStack: string;
+}
+
+type ReadmeResponse =
+  | { ok: true; data: ReadmeResultDto }
+  | { ok: false; error: unknown };
+
 export function ProjectsPage() {
   const { t, locale } = useT();
   const { toast } = useToast();
@@ -54,9 +64,13 @@ export function ProjectsPage() {
   const [configError, setConfigError] = useState<unknown>(null);
   const [configBusy, setConfigBusy] = useState(false);
   const [ignoreInput, setIgnoreInput] = useState('');
+  const [addingIgnore, setAddingIgnore] = useState(false);
   const [branchBusy, setBranchBusy] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<ProjectDto | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
+  const configBaselineRef = useRef<{ description: string; techStack: string } | null>(null);
+  const configFormRef = useRef<ConfigForm | null>(null);
+  const ignoreInputRef = useRef<HTMLInputElement>(null);
 
   const notifyError = (err: unknown) => {
     toast({ title: apiErrorMessage(t, err), description: apiErrorDetail(err), variant: 'error' });
@@ -123,32 +137,101 @@ export function ProjectsPage() {
     }
   };
 
+  const updateConfigForm = (updater: (previous: ConfigForm) => ConfigForm) => {
+    setConfigForm((previous) => {
+      if (!previous) return previous;
+      const next = updater(previous);
+      configFormRef.current = next;
+      return next;
+    });
+  };
+
   const openConfig = (project: ProjectDto) => {
-    setConfigTarget(project);
-    setConfigForm({
+    const initial: ConfigForm = {
       description: project.description,
       techStack: project.techStack,
-      defaultAgentId: project.defaultAgentId ?? '',
+      defaultAgentId:
+        project.defaultAgentId ?? agents.find((agent) => agent.isDefault)?.id ?? '',
       ignoreDirs: [...project.ignoreDirs],
-    });
+    };
+    setConfigTarget(project);
+    configBaselineRef.current = {
+      description: project.description,
+      techStack: project.techStack,
+    };
+    configFormRef.current = initial;
+    setConfigForm(initial);
     setConfigError(null);
     setIgnoreInput('');
+    setAddingIgnore(false);
   };
+
+  // 打开配置弹窗时读取项目 README.md，只预填原本为空且用户尚未改动的字段，不自动保存。
+  useEffect(() => {
+    if (!configTarget) return;
+    const targetId = configTarget.id;
+    const bridge = window.api.projects as unknown as {
+      readReadme?: (id: string) => Promise<ReadmeResponse>;
+    };
+    if (typeof bridge.readReadme !== 'function') return;
+    let active = true;
+    void bridge
+      .readReadme(targetId)
+      .then((result) => {
+        if (!active || !result || !result.ok) return;
+        const data = result.data;
+        if (data.status !== 'ok') return;
+        const baseline = configBaselineRef.current;
+        const current = configFormRef.current;
+        if (!baseline || !current) return;
+        let next = current;
+        let filled = false;
+        if (
+          data.description &&
+          baseline.description.trim() === '' &&
+          current.description === baseline.description
+        ) {
+          next = { ...next, description: data.description };
+          filled = true;
+        }
+        if (
+          data.techStack &&
+          baseline.techStack.trim() === '' &&
+          current.techStack === baseline.techStack
+        ) {
+          next = { ...next, techStack: data.techStack };
+          filled = true;
+        }
+        if (filled) {
+          configFormRef.current = next;
+          setConfigForm(next);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [configTarget]);
+
+  useEffect(() => {
+    if (addingIgnore) ignoreInputRef.current?.focus();
+  }, [addingIgnore]);
 
   const addIgnoreDir = () => {
     const dir = ignoreInput.trim();
     if (!dir) return;
-    setConfigForm((prev) => {
-      if (!prev || prev.ignoreDirs.includes(dir)) return prev;
+    updateConfigForm((prev) => {
+      if (prev.ignoreDirs.includes(dir)) return prev;
       return { ...prev, ignoreDirs: [...prev.ignoreDirs, dir] };
     });
     setIgnoreInput('');
   };
 
   const removeIgnoreDir = (dir: string) => {
-    setConfigForm((prev) =>
-      prev ? { ...prev, ignoreDirs: prev.ignoreDirs.filter((item) => item !== dir) } : prev,
-    );
+    updateConfigForm((prev) => ({
+      ...prev,
+      ignoreDirs: prev.ignoreDirs.filter((item) => item !== dir),
+    }));
   };
 
   const submitConfig = async () => {
@@ -202,17 +285,14 @@ export function ProjectsPage() {
     ? projects.find((item) => item.id === configTarget.id) ?? configTarget
     : null;
 
-  const agentOptions: SelectOption[] = [
-    { value: '', label: t('projects.config.defaultAgent.global') },
-    ...agents
-      .filter((agent) => agent.enabled || agent.id === (configProject?.defaultAgentId ?? ''))
-      .map((agent) => ({
-        value: agent.id,
-        label: agent.isDefault
-          ? `${agent.name} (${t('agents.defaultBadge')})`
-          : agent.name,
-      })),
-  ];
+  const agentOptions: SelectOption[] = agents
+    .filter((agent) => agent.enabled || agent.id === (configProject?.defaultAgentId ?? ''))
+    .map((agent) => ({
+      value: agent.id,
+      label: agent.isDefault
+        ? `${agent.name} (${t('agents.defaultBadge')})`
+        : agent.name,
+    }));
 
   return (
     <section aria-label={t('nav.projects')}>
@@ -279,10 +359,12 @@ export function ProjectsPage() {
                 <Button
                   size="sm"
                   variant="ghost"
+                  className="btn--icon"
                   aria-label={t('projects.renameAria', { name: project.name })}
+                  title={t('projects.rename')}
                   onClick={() => openRename(project)}
                 >
-                  {t('projects.rename')}
+                  <Pencil size={16} strokeWidth={1.5} aria-hidden="true" />
                 </Button>
                 <Button
                   size="sm"
@@ -364,99 +446,132 @@ export function ProjectsPage() {
         }
       >
         {configForm ? (
-          <div className="form-grid">
-            <Select
-              label={t('projects.config.defaultAgent')}
-              value={configForm.defaultAgentId}
-              options={agentOptions}
-              onChange={(event) =>
-                setConfigForm({ ...configForm, defaultAgentId: event.target.value })
-              }
-            />
-            <div className="field">
-              <label className="field-label" htmlFor="project-config-description">
-                {t('projects.config.description')}
-              </label>
-              <textarea
-                id="project-config-description"
-                className="field-control field-textarea"
-                value={configForm.description}
-                onChange={(event) =>
-                  setConfigForm({ ...configForm, description: event.target.value })
-                }
+          <>
+            <div className="form-grid">
+              <Select
+                label={t('projects.config.defaultAgent')}
+                value={configForm.defaultAgentId}
+                options={agentOptions}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  updateConfigForm((prev) => ({ ...prev, defaultAgentId: value }));
+                }}
               />
-            </div>
-            <Input
-              label={t('projects.config.techStack')}
-              value={configForm.techStack}
-              onChange={(event) =>
-                setConfigForm({ ...configForm, techStack: event.target.value })
-              }
-            />
-            <div className="field">
-              <span className="field-label">{t('projects.config.ignoreDirs')}</span>
-              {configForm.ignoreDirs.length > 0 ? (
-                <ul className="ignore-list">
-                  {configForm.ignoreDirs.map((dir) => (
-                    <li key={dir} className="ignore-item">
-                      <span>{dir}</span>
-                      <button
-                        type="button"
-                        className="icon-btn"
-                        aria-label={t('projects.config.ignoreDirs.remove', { dir })}
-                        onClick={() => removeIgnoreDir(dir)}
-                      >
-                        <X size={12} strokeWidth={1.5} aria-hidden="true" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="field-hint">{t('projects.config.ignoreDirs.empty')}</p>
-              )}
-              <div className="ignore-add-row">
-                <Input
-                  label={t('projects.config.ignoreDirs.inputLabel')}
-                  placeholder={t('projects.config.ignoreDirs.placeholder')}
-                  value={ignoreInput}
-                  onChange={(event) => setIgnoreInput(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      event.preventDefault();
-                      addIgnoreDir();
-                    }
+              <div className="field">
+                <label className="field-label" htmlFor="project-config-description">
+                  {t('projects.config.description')}
+                </label>
+                <textarea
+                  id="project-config-description"
+                  className="field-control field-textarea"
+                  value={configForm.description}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    updateConfigForm((prev) => ({ ...prev, description: value }));
                   }}
                 />
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={addIgnoreDir}
-                  disabled={!ignoreInput.trim()}
-                >
-                  {t('projects.config.ignoreDirs.add')}
-                </Button>
               </div>
-            </div>
-            <div className="field">
-              <span className="field-label">{t('projects.config.gitBranch')}</span>
-              <div className="meta-row">
-                <span className="config-value">
-                  {configProject?.gitBranch
-                    ? configProject.gitBranch
-                    : t('projects.config.gitBranch.none')}
-                </span>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void handleDetectGit()}
-                  disabled={branchBusy}
+              <Input
+                label={t('projects.config.techStack')}
+                value={configForm.techStack}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  updateConfigForm((prev) => ({ ...prev, techStack: value }));
+                }}
+              />
+              <div className="field">
+                <div
+                  className="ignore-head"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                  }}
                 >
-                  {t('projects.config.detectGit')}
-                </Button>
+                  <span className="field-label">{t('projects.config.ignoreDirs')}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="btn--icon ignore-add-btn"
+                    aria-label={t('projects.config.ignoreDirs.add')}
+                    title={t('projects.config.ignoreDirs.add')}
+                    aria-expanded={addingIgnore}
+                    aria-controls="project-ignore-add-row"
+                    onClick={() => setAddingIgnore((value) => !value)}
+                  >
+                    <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+                  </Button>
+                </div>
+                {configForm.ignoreDirs.length > 0 ? (
+                  <ul className="ignore-list">
+                    {configForm.ignoreDirs.map((dir) => (
+                      <li key={dir} className="ignore-item">
+                        <span>{dir}</span>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          aria-label={t('projects.config.ignoreDirs.remove', { dir })}
+                          onClick={() => removeIgnoreDir(dir)}
+                        >
+                          <X size={12} strokeWidth={1.5} aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="field-hint">{t('projects.config.ignoreDirs.empty')}</p>
+                )}
+                {addingIgnore ? (
+                  <div id="project-ignore-add-row" className="ignore-add-row">
+                    <Input
+                      ref={ignoreInputRef}
+                      label={t('projects.config.ignoreDirs.inputLabel')}
+                      placeholder={t('projects.config.ignoreDirs.placeholder')}
+                      value={ignoreInput}
+                      onChange={(event) => setIgnoreInput(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault();
+                          addIgnoreDir();
+                        } else if (event.key === 'Escape') {
+                          event.preventDefault();
+                          setAddingIgnore(false);
+                          setIgnoreInput('');
+                        }
+                      }}
+                    />
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={addIgnoreDir}
+                      disabled={!ignoreInput.trim()}
+                    >
+                      {t('projects.config.ignoreDirs.add')}
+                    </Button>
+                  </div>
+                ) : null}
               </div>
+              <div className="field">
+                <span className="field-label">{t('projects.config.gitBranch')}</span>
+                <div className="meta-row">
+                  <span className="config-value">
+                    {configProject?.gitBranch
+                      ? configProject.gitBranch
+                      : t('projects.config.gitBranch.none')}
+                  </span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void handleDetectGit()}
+                    disabled={branchBusy}
+                  >
+                    {t('projects.config.detectGit')}
+                  </Button>
+                </div>
+              </div>
+              <ErrorNotice error={configError} />
             </div>
-            <ErrorNotice error={configError} />
-          </div>
+          </>
         ) : null}
       </Dialog>
 
