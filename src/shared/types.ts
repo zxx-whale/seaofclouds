@@ -1,4 +1,6 @@
 import type { AgentKind, AppLanguage, DemandStatus, FontSize, Theme } from './constants'
+import type { z } from 'zod'
+import type { kbSourceAddSchema, kbSourcePatchSchema, kbDocListSchema, kbSearchSchema, kbFindSchema, kbMarkSaveSchema } from './schemas'
 import type { Palette } from './palette'
 import type { EDIT_ACTIONS } from './constants'
 export type EditAction = (typeof EDIT_ACTIONS)[number]
@@ -100,6 +102,10 @@ export interface ProviderPreset {
 }
 
 export type AppErrorCode =
+  | 'kb.sourceNotFound' | 'kb.pathInvalid' | 'kb.pathNotFound' | 'kb.duplicateSource'
+  | 'kb.docNotFound' | 'kb.unsupportedLink'
+  | 'kb.markNotFound' | 'kb.markQuoteEmpty' | 'kb.markTooLong'
+  | 'kb.scanFailed' | 'kb.fileTooLarge'
   | 'usage.invalidInput' | 'balance.queryFailed'
   | 'automation.invalidInput'
   | 'automation.invalidRule'
@@ -142,6 +148,80 @@ export interface AppError {
 }
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; error: AppError }
+
+export type KbSourceInput = z.input<typeof kbSourceAddSchema>
+export type KbSourcePatch = z.input<typeof kbSourcePatchSchema>
+export type KbDocListQuery = z.input<typeof kbDocListSchema>
+export type KbSearchQuery = z.input<typeof kbSearchSchema>
+export type KbFindInput = z.input<typeof kbFindSchema>
+export type KbMarkInput = z.input<typeof kbMarkSaveSchema>
+export type KbMarkPatch = Partial<Pick<KbMarkDto, 'note' | 'color' | 'style'>>
+export interface KbMarkDto {
+  id: string
+  docId: string
+  sectionId: string | null
+  line: number
+  quote: string
+  prefix: string
+  style: KbMarkInput['style']
+  color: NonNullable<KbMarkInput['color']>
+  note: string
+  stale: boolean
+  createdAt: string
+  updatedAt: string
+}
+export interface KbMarksExport { markdown: string; count: number }
+
+export interface KbSourceDto {
+  id: string
+  name: string
+  path: string
+  kind: 'dir' | 'bundled'
+  enabled: boolean
+  docCount: number
+  sectionCount: number
+  lastScanAt: string | null
+  lastStatus: 'unknown' | 'ok' | 'error'
+  lastError: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface KbDocDto {
+  id: string
+  sourceId: string
+  path: string
+  title: string
+  size: number
+  mtime: string | null
+  sectionCount: number
+  missing: boolean
+  updatedAt: string
+}
+export interface KbSectionHit {
+  sectionId: string
+  docId: string
+  heading: string
+  docTitle: string
+  docPath: string
+  startLine: number
+  snippet: string
+}
+export interface KbDocDetail {
+  id: string
+  title: string
+  path: string
+  size: number
+  mtime: string | null
+  body: string
+  sections: { id: string; heading: string; level: number; line: number }[]
+  marks: KbMarkDto[]
+}
+export interface KbScanResult { added: number; updated: number; removed: number; unchanged: number; sections: number }
+export interface KbDocListResult { items: KbDocDto[]; total: number }
+export interface KbSearchResult { items: KbSectionHit[]; total: number }
+export interface KbEvent { scope: 'sources' | 'docs'; sourceId?: string }
+export interface KbFindEvent { matches: number; activeMatchOrdinal: number }
 
 export interface ProjectDto {
   id: string

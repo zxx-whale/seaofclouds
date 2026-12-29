@@ -187,6 +187,45 @@ export const projectPatchSchema = z.object({
   ignoreDirs: z.array(z.string()).optional(),
 })
 
+export const kbSourceAddSchema = z.object({
+  name: text,
+  path: text,
+  includeSubdirs: z.boolean().optional(),
+}).strict()
+export const kbSourcePatchSchema = z.object({
+  name: text.optional(),
+  enabled: z.boolean().optional(),
+}).strict()
+export const kbDocListSchema = z.object({
+  sourceId: text.optional(),
+  query: z.string().trim().optional(),
+  limit: z.number().int().min(1).max(500).default(200),
+  offset: z.number().int().nonnegative().safe().default(0),
+}).strict()
+export const kbSearchSchema = z.object({
+  sourceId: text.optional(),
+  query: text,
+  limit: z.number().int().min(1).max(200).default(200),
+}).strict()
+export const kbDocGetSchema = z.object({ docId: text }).strict()
+export const kbMarkSaveSchema = kbDocGetSchema.extend({
+  id: text.optional(),
+  // 保留选区两端的空格和换行，定位时需要逐字匹配。按 Unicode 码点计数。
+  quote: z.string().refine(value => value.trim().length > 0, 'kb.markQuoteEmpty')
+    .refine(value => value.length <= 1000 && Array.from(value).length <= 500, 'kb.markTooLong'),
+  prefix: z.string().transform(value => Array.from(value.slice(-64)).slice(-32).join('')).optional(),
+  line: z.number().int().positive().safe(),
+  style: z.enum(['highlight', 'bold', 'underline']),
+  color: z.enum(['red', 'orange', 'yellow']).optional(),
+  note: z.string().optional(),
+})
+export const kbOpenReaderSchema = kbDocGetSchema.extend({ sectionId: text.optional() })
+export const kbFindSchema = z.object({
+  text: z.string().min(1),
+  forward: z.boolean().optional(),
+  findNext: z.boolean().optional(),
+}).strict()
+
 export const agentPermissionsSchema = z.object({
   streamingJson: z.boolean(),
   structuredOutput: z.boolean(),

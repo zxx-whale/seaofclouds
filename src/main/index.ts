@@ -3,6 +3,8 @@ import { closeDatabase, openDatabase } from './db'
 import { registerSettingsIpc } from './ipc/settings'
 import { registerAppIpc } from './ipc/app'
 import { registerProjectsIpc } from './ipc/projects'
+import { registerKnowledgeIpc } from './ipc/knowledge'
+import { registerKbScheme, registerKbProtocol } from './services/kbProtocol'
 import { registerAgentsIpc } from './ipc/agents'
 import { registerProvidersIpc } from './ipc/providers'
 import { registerUsageIpc } from './ipc/usage'
@@ -26,6 +28,7 @@ let demands: ReturnType<typeof registerDemandsIpc> | undefined
 let automation: ReturnType<typeof registerAutomationIpc> | undefined
 let shuttingDown = false
 
+registerKbScheme()
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
@@ -63,6 +66,8 @@ if (!gotLock) {
     }
     i18nService.initialize(settings.language)
     nativeTheme.themeSource = settings.theme
+    const knowledge = registerKnowledgeIpc(database)
+    registerKbProtocol(knowledge)
     const window = createMainWindow(isSmoke)
     applyWindowTheme(settingsService.snapshot().resolvedTheme)
     const quit = () => { setQuitting(true); app.quit() }
@@ -117,7 +122,7 @@ if (!gotLock) {
               snapshot.settings.sidebarWidth >= 200 && snapshot.settings.sidebarWidth <= 320 &&
               snapshot.settings.sidebarWidth === 240 && typeof snapshot.settings.sidebarCollapsed === 'boolean' &&
               snapshot.notifications.enabled === true && snapshot.balance.currency === 'cny' &&
-              snapshot.appVersion === '0.2.1' &&
+              snapshot.appVersion === '0.3.0' &&
               document.documentElement.dataset.palette === 'mist-teal' &&
               getComputedStyle(document.documentElement).getPropertyValue('--canvas').trim() === '#0b1211' &&
               Number.isInteger(snapshot.settings.fontSize) && snapshot.settings.fontSize >= 10 && snapshot.settings.fontSize <= 24 &&

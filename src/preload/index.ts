@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import { KB_EVENT, KB_FIND_EVENT, M10_CHANNELS as knowledge } from '../shared/constants'
 import { M6_CHANNELS, M7_CHANNELS, M7B_CHANNELS, UPDATE_STATE_EVENT } from '../shared/constants'
 import { M5_CHANNELS as automation, M5_EVENT } from '../shared/constants'
 import { M3_CHANNELS as channels, M3_EVENTS } from '../shared/constants'
@@ -13,6 +14,31 @@ function subscribe<T>(channel: string, callback: (payload: T) => void) {
 }
 
 const api: SeaOfCloudsApi = {
+  knowledge: {
+    sources: {
+      list: () => ipcRenderer.invoke(knowledge.sourcesList),
+      add: input => ipcRenderer.invoke(knowledge.sourceAdd, input),
+      update: (id, patch) => ipcRenderer.invoke(knowledge.sourceUpdate, id, patch),
+      remove: id => ipcRenderer.invoke(knowledge.sourceRemove, id),
+      scan: id => ipcRenderer.invoke(knowledge.sourceScan, id),
+    },
+    docs: { list: (query = {}) => ipcRenderer.invoke(knowledge.docsList, query) },
+    marks: {
+      list: docId => ipcRenderer.invoke(knowledge.marksList, docId),
+      save: input => ipcRenderer.invoke(knowledge.marksSave, input),
+      remove: id => ipcRenderer.invoke(knowledge.marksRemove, id),
+      export: input => ipcRenderer.invoke(knowledge.marksExport, input),
+    },
+    search: query => ipcRenderer.invoke(knowledge.search, query),
+    getDoc: docId => ipcRenderer.invoke(knowledge.docGet, { docId }),
+    openReader: (docId, sectionId) => ipcRenderer.invoke(knowledge.openReader, { docId, sectionId }),
+    openDir: id => ipcRenderer.invoke(knowledge.openDir, id),
+    openLink: href => ipcRenderer.invoke(knowledge.openLink, { href }),
+    find: input => ipcRenderer.invoke(knowledge.find, input),
+    findStop: () => ipcRenderer.invoke(knowledge.findStop),
+    onUpdated: cb => subscribe(KB_EVENT, cb),
+    onFind: cb => subscribe(KB_FIND_EVENT, cb),
+  },
   balance: { usage: (providerId, days) => ipcRenderer.invoke(M6_CHANNELS.balanceUsage, { providerId, days }) },
   cache: {
     scan: () => ipcRenderer.invoke(M7_CHANNELS.cacheScan),

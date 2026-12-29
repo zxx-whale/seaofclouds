@@ -4,7 +4,7 @@
 
 - **主进程（`src/main`）**：窗口与托盘、单实例锁、IPC 处理、SQLite（`better-sqlite3`）迁移、设置读写、Agent 进程调度、权限审批、定时任务、缓存与备份。
 - **预加载（`src/preload`）**：通过 `contextBridge` 暴露 `window.api`，只转发白名单 IPC 通道，并附带 TypeScript 声明。
-- **渲染层（`src/renderer`）** 使用 React 单页应用，Zustand 按域管理状态。侧栏平铺「需求 / 项目 / Agent / 缓存」4 项，无分组。需求页包含「需求 / 自动化」两个 tab，历史需求列表位于需求表单下方，自动化 tab 复用 AutomationPage。另有设置与引导页。
+- **渲染层（`src/renderer`）** 使用 React 单页应用，Zustand 按域管理状态。侧栏平铺「需求 / 项目 / Agent / 知识库 / 缓存」5 项，无分组。需求页包含「需求 / 自动化」两个 tab，历史需求列表位于需求表单下方，自动化 tab 复用 AutomationPage。另有设置与引导页。
 - **共享层（`src/shared`）**：主进程与渲染层共用的 DTO 类型、Zod 校验 schema、i18n 文案与工具函数。
 
 窗口开启 `contextIsolation: true`、`nodeIntegration: false`、`sandbox: true`，渲染层只能通过 `window.api` 访问主进程能力。
@@ -26,11 +26,12 @@
 | `services/settingsService.ts` | 应用配置 `config/app.json` 读写与默认值合并 |
 | `services/updater.ts`、`proxyService.ts`、`httpClient.ts` | 自动更新状态机、代理设置、统一请求封装 |
 | `services/diagnostics.ts` | 导出脱敏诊断信息 |
+| `services/knowledgeService.ts`、`kbScan.ts`、`kbProtocol.ts` | 本地目录与文档索引、Markdown 词条切分、阅读窗口图片协议 |
 | `services/i18nService.ts`、`notificationService.ts`、`gitService.ts` 等 | 语言、通知、Git 基线等辅助能力 |
 
 ## 目录与数据文件
 
-应用数据位于 `getDataDir()` → 默认 `%APPDATA%/seaofclouds/data`：
+应用数据由 `getDataDir()` 定位，默认在 `%APPDATA%/seaofclouds/data`。内置知识库单独位于 `<userData>/knowledge`，首次启动时创建并登记。
 
 ```text
 data/
@@ -50,6 +51,7 @@ data/
 - 需求流程：`demands`、`plans`、`attempts`、`acceptance_reports`、`file_changes`、`permission_requests`、`demand_attachments`
 - 用量：`usage_records`
 - 自动化：`scheduled_jobs`、`job_runs`、`flow_templates`、`flow_runs`、`flow_step_runs`
+- 知识库的 `kb_sources` 保存来源真实路径、启用状态、扫描状态和计数。`kb_docs` 记录相对路径、标题、文件元数据、正文 SHA-256 和缺失状态。`kb_sections` 按文档和序号唯一，保存标题、起止行和可检索正文。文档和词条通过外键关联，移除源时级联清理索引。
 
 迁移脚本按版本顺序执行，启动时自动应用到最新版本。
 
@@ -75,6 +77,23 @@ data/
                                hook → PermissionBroker → 人工审批
 ```
 
+
+## 0.3.0 知识库接口
+
+迁移 008 丢弃未发布的 v1 索引及旧知识源，保留 007 创建的 `provider_secrets` 双外键。旧知识源密文随外键级联清除，模型提供商密文保留。升级不移动、改写或删除 Markdown 文件。若曾使用 v1 测试版，需要重新添加原目录。
+
+| 预加载入口 | 通道与行为 |
+| --- | --- |
+| `window.api.knowledge.sources` | `kb:sources:{list,add,update,remove,scan}` 管理目录。列出知识源时同步已启用的内置目录，外部目录按需重新索引。 |
+| `knowledge.docs.list`、`knowledge.search` | `kb:docs:list` 分页列文档。`kb:search` 用字面量 LIKE 匹配词条标题和正文，标题优先，返回总数和最多 200 条命中。 |
+| `knowledge.getDoc`、`knowledge.openReader` | `kb:doc:get` 按文档 ID 读取归一化全文和目录。`kb:doc:openReader` 每次打开独立的 920×780 阅读窗口，可携带词条 ID。 |
+| `knowledge.openDir`、`knowledge.openLink` | `kb:knowledge:openDir` 只打开知识源根目录，省略 ID 时打开内置目录。`kb:link:open` 只把 HTTP(S) 外链交给系统浏览器。 |
+| `knowledge.find`、`knowledge.findStop` | `kb:find` 与 `kb:find:stop` 在调用窗口执行原生查找和停止查找。 |
+| `knowledge.onUpdated`、`knowledge.onFind` | `kb.updated` 通知源或文档变化。`kb.find` 仅向发起查找的窗口回传命中总数和当前序号。两个订阅都返回取消函数。 |
+
+扫描只收录不超过 2 MiB 的 `.md`，跳过 `.obsidian`、`.trash` 和符号链接。去除 BOM 并统一 CRLF 后计算 SHA-256。代码围栏外的行首 H2 开启新词条，H3 留在正文。引言以序号 0 参与检索，有 H2 时单独统计 H2 数，无 H2 的非空文档整篇计一条。事务统一更新文档、词条和来源计数，消失的文档标记 `missing=1` 和 `deleted_at`，同路径恢复后重建索引。
+
+阅读窗口与主窗口共用隔离的 preload，路由为 `#/reader?doc=…&section=…`。图片按 `sof-kb://doc/<docId>/<rel>` 请求，先找文档同目录，再找源根目录。仅允许知识源内的 PNG、JPEG、WebP 和 GIF。非法请求返回 404。正文和图片都从磁盘读取，原文不会交给系统关联程序。
 
 ## 0.2.1 共享契约与接口
 

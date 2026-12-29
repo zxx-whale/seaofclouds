@@ -5,6 +5,7 @@ const LABELS: Record<string, string> = {
   '/workflow': '需求流程',
   '/automation': '自动化',
   '/projects': 'Projects',
+  '/knowledge': '知识库',
   '/agents': 'Agents',
   '/cache': '缓存',
   '/settings': '设置',
@@ -15,13 +16,13 @@ describe('command palette 过滤', () => {
   it('构建的命令覆盖全部路由', () => {
     const items = buildCommands()
     expect(items.map((item) => item.path)).toEqual([
-      '/workflow', '/automation', '/projects', '/agents', '/cache', '/settings',
+      '/workflow', '/automation', '/projects', '/knowledge', '/agents', '/cache', '/settings',
     ])
   })
 
   it('空查询返回全部（最多 8 条）', () => {
-    expect(filterCommands('', buildCommands(), labelOf)).toHaveLength(6)
-    expect(filterCommands('   ', buildCommands(), labelOf)).toHaveLength(6)
+    expect(filterCommands('', buildCommands(), labelOf)).toHaveLength(7)
+    expect(filterCommands('   ', buildCommands(), labelOf)).toHaveLength(7)
   })
 
   it('英文大小写不敏感', () => {
@@ -32,6 +33,7 @@ describe('command palette 过滤', () => {
   it('中文子串命中', () => {
     const result = filterCommands('流程', buildCommands(), labelOf)
     expect(result.map((item) => item.path)).toEqual(['/workflow'])
+    expect(filterCommands('知识', buildCommands(), labelOf).map(item => item.path)).toEqual(['/knowledge'])
   })
 
   it('多个词需全部命中', () => {

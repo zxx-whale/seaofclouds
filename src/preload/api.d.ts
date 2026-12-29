@@ -1,4 +1,7 @@
 import type {
+  KbEvent, KbSourceDto, KbSourceInput, KbSourcePatch, KbScanResult, KbFindInput, KbFindEvent,
+  KbDocListQuery, KbDocListResult, KbDocDetail, KbSearchQuery, KbSearchResult,
+  KbMarkDto, KbMarkInput, KbMarksExport,
   ScheduledJobDto, ScheduledJobInput, JobRunDto, MissedInfo, FlowTemplateDto, FlowTemplateInput,
   FlowRunDto, FlowRunInput, AutomationStatus, AutomationEvent,
   UsageSummaryDto, BalanceQueryResult,
@@ -8,7 +11,33 @@ import type { AgentCapabilities, AgentDto, AgentTestResult, ApiResult, AgentRole
 
 import type { DemandAttachmentData, DemandInput, DemandDto, DemandDetail, DemandLog, DiffDto, LogLine, LogOptions, PermissionDto, PermissionResult } from '../shared/types'
 import type { EditAction, ProjectReadmeDto, RelayUsageDto } from '../shared/types'
+export interface KnowledgeMarksApi {
+  list(docId: string): Promise<ApiResult<KbMarkDto[]>>
+  save(input: KbMarkInput): Promise<ApiResult<KbMarkDto>>
+  remove(id: string): Promise<ApiResult<{ id: string }>>
+  export(input: { docId?: string }): Promise<ApiResult<KbMarksExport>>
+}
 export interface SeaOfCloudsApi {
+  knowledge: {
+    sources: {
+      list(): Promise<ApiResult<KbSourceDto[]>>
+      add(input: KbSourceInput): Promise<ApiResult<KbSourceDto>>
+      update(id: string, patch: KbSourcePatch): Promise<ApiResult<KbSourceDto>>
+      remove(id: string): Promise<ApiResult<{ id: string }>>
+      scan(id: string): Promise<ApiResult<KbScanResult>>
+    }
+    docs: { list(query?: KbDocListQuery): Promise<ApiResult<KbDocListResult>> }
+    marks: KnowledgeMarksApi
+    search(query: KbSearchQuery): Promise<ApiResult<KbSearchResult>>
+    getDoc(docId: string): Promise<ApiResult<KbDocDetail>>
+    openReader(docId: string, sectionId?: string): Promise<ApiResult<{ windowId: number }>>
+    openDir(id?: string): Promise<ApiResult<{ opened: true }>>
+    openLink(href: string): Promise<ApiResult<{ opened: boolean }>>
+    find(input: KbFindInput): Promise<ApiResult<{ ok: true }>>
+    findStop(): Promise<ApiResult<{ ok: true }>>
+    onUpdated(cb: (event: KbEvent) => void): () => void
+    onFind(cb: (event: KbFindEvent) => void): () => void
+  }
   balance: { usage(providerId: string, days?: number): Promise<ApiResult<RelayUsageDto>> }
   cache: {
     scan(): Promise<ApiResult<CacheStatsDto>>

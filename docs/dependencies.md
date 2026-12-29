@@ -32,6 +32,7 @@
 
 ## 依赖约定
 
+- 0.3.0 知识库未新增依赖。目录扫描与增量索引使用 Node.js 文件系统、`crypto` 和现有 `better-sqlite3`。Zod 校验 IPC 入参，Electron 自带的 `BrowserWindow`、`protocol` 和 `webContents.findInPage` 分别提供阅读窗口、本地图片和页内查找。
 - 安装源与 Electron 二进制镜像在 `.npmrc` 中指向 npmmirror；依赖 store 固定在项目内 `.pnpm-store`。
 - `electron-updater`、`recharts`、`gsap` 使用精确版本，避免行为随补丁变化。
 - `better-sqlite3` 为原生模块，`electron-builder.yml` 通过 `asarUnpack` 保留其可加载性；Electron 主进程版本需与构建时一致。

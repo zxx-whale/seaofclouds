@@ -6,6 +6,7 @@ import {
   type PointerEvent,
 } from 'react';
 import {
+  BookOpen,
   Bot,
   ClipboardList,
   Database,
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: '/workflow', labelKey: 'nav.requirements', icon: ClipboardList },
   { to: '/projects', labelKey: 'nav.projects', icon: FolderOpen },
   { to: '/agents', labelKey: 'nav.agents', icon: Bot },
+  { to: '/knowledge', labelKey: 'nav.knowledge', icon: BookOpen },
   { to: '/cache', labelKey: 'nav.cache', icon: Database },
 ];
 

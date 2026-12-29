@@ -29,7 +29,7 @@ describe('M9 设置契约', () => {
       sqlite.exec("INSERT INTO demands(id,project_name,project_path,agent_name,title,requirement,status,created_at,updated_at) VALUES('old','name','project','','title','text','PENDING','','')")
       migrateDatabase(db)
       expect(sqlite.prepare("SELECT requirement,output_dir FROM demands WHERE id='old'").get()).toMatchObject({ requirement: 'text', output_dir: '' })
-      expect(sqlite.prepare('SELECT MAX(version) version FROM schema_migrations').get()).toMatchObject({ version: 6 })
+      expect(sqlite.prepare('SELECT MAX(version) version FROM schema_migrations').get()).toMatchObject({ version: 9 })
       const backups = readdirSync(dir).filter(name => name.startsWith('legacy.db.bak.'))
       expect(backups).toHaveLength(1)
       const backup = new DatabaseSync(join(dir, backups[0]))

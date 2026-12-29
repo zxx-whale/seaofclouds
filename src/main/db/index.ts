@@ -2,7 +2,7 @@ import Database from 'better-sqlite3'
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import { initialMigrationSql, m3MigrationSql, m4MigrationSql, m5MigrationSql, m6MigrationSql, m7DemandOutputSql } from './migrationSql'
+import { initialMigrationSql, m3MigrationSql, m4MigrationSql, m5MigrationSql, m6MigrationSql, m7DemandOutputSql, m10KnowledgeSql, m10KbV2Sql, m10MarksSql } from './migrationSql'
 
 export function getDataDir(): string {
   if (process.env.SOF_DATA_DIR) return process.env.SOF_DATA_DIR
@@ -15,7 +15,11 @@ export function getDatabasePath(): string {
 
 /** 只从应用自身目录加载脚本，打包时回退到内嵌 SQL。 */
 function migrations() {
-  const scripts = new Map([[1, initialMigrationSql], [2, m3MigrationSql], [3, m4MigrationSql], [4, m5MigrationSql], [5, m6MigrationSql], [6, m7DemandOutputSql]])
+  const scripts = new Map([
+    [1, initialMigrationSql], [2, m3MigrationSql], [3, m4MigrationSql], [4, m5MigrationSql],
+    [5, m6MigrationSql], [6, m7DemandOutputSql], [7, m10KnowledgeSql], [8, m10KbV2Sql],
+    [9, m10MarksSql],
+  ])
   const dir = join(__dirname, 'migrations')
   if (existsSync(dir)) {
     for (const file of readdirSync(dir)) {

@@ -11,6 +11,7 @@ export const ROUTE_META: readonly RouteMeta[] = [
   { path: '/workflow', titleKey: 'nav.requirements', hideHeader: true },
   { path: '/automation', titleKey: 'nav.automation' },
   { path: '/projects', titleKey: 'nav.projects' },
+  { path: '/knowledge', titleKey: 'nav.knowledge' },
   { path: '/agents', titleKey: 'nav.agents' },
   { path: '/cache', titleKey: 'nav.cache' },
   { path: '/settings', titleKey: 'nav.settings' },

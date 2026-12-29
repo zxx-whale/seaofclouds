@@ -121,7 +121,7 @@ it('004–006 与内嵌 SQL 一致，重启迁移幂等', () => {
   // 同时核对发布包使用的内嵌 SQL 与实际列结构，避免只更新迁移版本号却漏掉产物目录。
   expect(readFileSync('src/main/db/migrations/006_demand_output.sql', 'utf8').replaceAll('\r', '').trim()).toBe(m7DemandOutputSql.trim())
   expect(db.prepare('PRAGMA table_info(demands)').all()).toContainEqual(expect.objectContaining({ name: 'output_dir', type: 'TEXT', notnull: 1, dflt_value: "''" }))
-  expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([1, 2, 3, 4, 5, 6].map(version => ({ version })))
+  expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version').all()).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map(version => ({ version })))
 })
 
 it('保存校验、软删除显示、编辑语言保持、启停与级联删除', async () => {

@@ -103,3 +103,13 @@ export const M7B_CHANNELS = {
   networkResolveProxy: 'network:resolveProxy',
 } as const
 export const UPDATE_STATE_EVENT = 'update.state' as const
+
+export const M10_CHANNELS = {
+  sourcesList: 'kb:sources:list', sourceAdd: 'kb:sources:add', sourceUpdate: 'kb:sources:update',
+  sourceRemove: 'kb:sources:remove', sourceScan: 'kb:sources:scan', openDir: 'kb:knowledge:openDir',
+  docsList: 'kb:docs:list', search: 'kb:search', docGet: 'kb:doc:get', openReader: 'kb:doc:openReader',
+  openLink: 'kb:link:open', find: 'kb:find', findStop: 'kb:find:stop',
+  marksList: 'kb:marks:list', marksSave: 'kb:marks:save', marksRemove: 'kb:marks:remove', marksExport: 'kb:marks:export',
+} as const
+export const KB_EVENT = 'kb.updated' as const
+export const KB_FIND_EVENT = 'kb.find' as const

@@ -341,9 +341,9 @@ it('提供商启用状态可经 IPC 持久化并返回最新 DTO', async () => {
   expect(await handler({} as Electron.IpcMainInvokeEvent, 'provider', 'false')).toEqual({ ok: false, error: { code: 'unknown' } })
 })
 
-it('需求附件迁移为版本 6，并创建、列出、读取且只将安全绝对路径写入计划上下文', () => {
+it('迁移到版本 9 后创建、列出、读取需求附件且只将安全绝对路径写入计划上下文', () => {
   const { db, dir, service } = demandFixture()
-  expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get()).toEqual({ version: 6 })
+  expect(db.prepare('SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1').get()).toEqual({ version: 9 })
   const dataBase64 = Buffer.from('screenshot-bytes').toString('base64')
   const demand = service.create({ projectId: 'p', requirement: '检查截图', images: [
     { name: 'C:\\work\\screen.png', mime: 'image/png', dataBase64 },

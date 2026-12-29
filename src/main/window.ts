@@ -6,7 +6,39 @@ import { settingsService } from './services/settingsService'
 import { PALETTE_WINDOW_COLORS } from '../shared/palette'
 
 let mainWindow: BrowserWindow | null = null
+const readers = new Set<BrowserWindow>()
 let quitting = false
+
+const webPreferences = {
+  preload: join(__dirname, '..', 'preload', 'index.cjs'),
+  contextIsolation: true,
+  nodeIntegration: false,
+  sandbox: true,
+}
+
+/** 每次打开都拥有独立的 WebContents、导航历史和页内查找会话。 */
+export function createReaderWindow(docId: string, sectionId?: string): BrowserWindow {
+  const reader = new BrowserWindow({
+    width: 1080,
+    height: 820,
+    autoHideMenuBar: true,
+    icon: join(app.getAppPath(), 'assets', 'branding', 'icon.png'),
+    webPreferences,
+  })
+  readers.add(reader)
+  reader.once('closed', () => readers.delete(reader))
+  reader.removeMenu()
+  // Markdown 外链只能经校验后的 IPC 交给浏览器，不允许导航带 preload 的窗口。
+  reader.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  reader.webContents.on('will-navigate', event => event.preventDefault())
+  const params = new URLSearchParams({ doc: docId })
+  if (sectionId) params.set('section', sectionId)
+  const hash = '/reader?' + params.toString()
+  const rendererUrl = process.env.ELECTRON_RENDERER_URL
+  if (rendererUrl) void reader.loadURL(rendererUrl + '#' + hash)
+  else void reader.loadFile(join(__dirname, '../renderer/index.html'), { hash })
+  return reader
+}
 
 export function setQuitting(value: boolean): void {
   quitting = value
@@ -46,12 +78,7 @@ export function createMainWindow(smoke = false): BrowserWindow {
     show: false,
     title: translate(i18nService.getLocale(), 'app.windowTitle'),
     icon: join(app.getAppPath(), 'assets', 'branding', 'icon.png'),
-    webPreferences: {
-      preload: join(__dirname, '..', 'preload', 'index.cjs'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
+    webPreferences,
   })
   mainWindow.once('ready-to-show', () => mainWindow?.show())
   mainWindow.on('close', (event: Event) => {

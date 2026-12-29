@@ -72,6 +72,19 @@ pnpm release   # 构建 + 打包 + 上传草稿 Release（需要 GH_TOKEN）
 - 开发环境（未打包）不执行自动更新检查，状态显示为 `disabled/dev`。
 
 
+## 0.3.0 知识库开发核对
+
+`src/main/ipc/knowledge.ts` 校验 13 个通道的参数，`knowledgeService.ts` 遍历目录并在同一事务内更新索引。纯文本切分与增量比较位于 `kbScan.ts`。在 Electron 就绪前注册 `sof-kb` 协议，就绪后将 `kbProtocol.ts` 绑定到与 IPC 共用的知识库服务。变更接口时同步 `src/shared` 和 `src/preload`，渲染端的 `api.d.ts` 直接转出 preload 声明。迁移 008 的 SQL 文件和 `migrationSql.ts` 中的 `m10KbV2Sql` 必须逐字一致。
+
+```bash
+pnpm exec vitest run tests/unit/m10-logic.test.ts tests/unit/m10-scan.test.ts tests/unit/m10-view.test.ts
+pnpm check:i18n && pnpm typecheck && pnpm test
+```
+
+单测使用 Node 的 `node:sqlite`、临时 Markdown 目录和 Electron 替身，覆盖迁移、事务回滚、行号、查询排序、协议越界和窗口事件隔离。手工验证时同时设置 `SOF_DATA_DIR` 和 Electron 的 `--user-data-dir`，分别隔离数据库与内置知识库。添加测试目录后重新索引，检查重复扫描、文件消失和同名恢复。将文档放入内置目录后点击「刷新」，确认列表出现新文档。
+
+构建后运行 `pnpm smoke` 检查实际 preload 与设置 IPC。另从同一条搜索命中连续打开两个窗口，核对 H2 定位、本地图片与目录，分别用 `Ctrl+F`、回车和 `Shift+Enter` 验证查找计数与跳转。关闭阅读窗口后主窗口应继续可用。移除外部源只清理索引，原文件应保持不变。
+
 ## 0.2.1 开发核对
 
 本版不新增安装依赖。四套配色选 1，默认雾青，币种仅 ￥ / $ 二选一且不换算。侧栏宽度为 200–320px，默认 240px，折叠后 56px。顶栏包含「应用 / 编辑 / 关于」。
